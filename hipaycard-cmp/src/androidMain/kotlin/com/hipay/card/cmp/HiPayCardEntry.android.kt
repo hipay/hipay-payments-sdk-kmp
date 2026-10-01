@@ -198,6 +198,12 @@ actual class HiPayCardController actual constructor(
     @HiPayExperimentalApi
     actual suspend fun pollAuthorizations() = delegate.pollAuthorizations()
 
+    @HiPayExperimentalApi
+    actual suspend fun acknowledge(orderId: String): Boolean = delegate.acknowledge(orderId)
+
+    @HiPayExperimentalApi
+    actual suspend fun refresh(orderId: String): HiPayPendingPayment? = delegate.refresh(orderId)
+
     actual val paymentPhase: PaymentPhase? get() = delegate.paymentPhase
 
     actual val lastSaveOutcome: SavedCardOutcome? get() = delegate.lastSaveOutcome

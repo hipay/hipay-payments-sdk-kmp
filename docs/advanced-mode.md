@@ -46,9 +46,9 @@ extracts it from the app capture, refund or cancel on your account, so it stays 
   later or cancelled.
 - **Expiry:** an authorization does not last. Capture it within the validity the card network grants
   (commonly 7 days); past that the funds are released and the capture fails.
-- **Confirm from the app:** once your backend has captured, call `refreshPayment(orderId, signature)`
-  on the recovery API, or let the polling see it while the card view is on screen. `117` (capture
-  requested) keeps the entry open until it settles.
+- **Confirm from the app:** once your backend has captured, call the controller's `refresh(orderId)`,
+  or let the polling see it while the card view is on screen. `117` (capture requested) keeps the
+  entry open until it settles. See [Refresh and acknowledge](#refresh-and-acknowledge).
 
 ## Authorize from a token
 
@@ -106,3 +106,33 @@ your backend, rather than interpreting `status` yourself; `isAuthorization` tell
 
 An entry left open (cap reached, `401`, app killed) is closed by `acknowledge(orderId)` or by the
 recovery store's 7-day lifetime. Payment finality still belongs to your server notification.
+
+## Refresh and acknowledge
+
+Polling is automatic but bounded. Two controller calls let you act on an order yourself, and both update
+`authorizations` at once, even for an order the polling no longer follows:
+
+| Call | What it does | Returns |
+|---|---|---|
+| `refresh(orderId)` | Reads the order's current state from the gateway now, with the signature of its `authorize()` call, and records it. | The updated entry (`status`, `isOpen`), or `null` for an order this controller did not authorize. Throws on a `401` or a network failure. |
+| `acknowledge(orderId)` | Tells the SDK you have recorded the outcome: the entry leaves the recovery store and the list. | `true` if an entry was removed. |
+
+Typical flow once your backend has captured:
+
+```kotlin
+val entry = controller.refresh(orderId)        // e.g. status "118", isOpen = false
+if (entry != null && !entry.isOpen) {
+    recordOutcome(orderId, entry.status)        // your own bookkeeping first
+    controller.acknowledge(orderId)             // then let the SDK forget it
+}
+```
+
+- **Refresh when you need the answer now**: right after your backend reports a capture or a cancel, or
+  when the polling has stopped (10-minute cap, card view gone). `117` (capture requested) is still
+  open: refresh again later.
+- **Acknowledge only after you have stored the outcome.** Until then the entry is your safety net: if
+  the app dies in between, the order is still there to find.
+- **After a process restart** there is no controller and no signature in memory. Use the recovery API,
+  `HiPayPaymentRecovery.unresolvedPayments()`, `refreshPayment(orderId, signature)` and
+  `acknowledge(orderId)`, with the signature your backend recomputes from the entry's amount and
+  currency.

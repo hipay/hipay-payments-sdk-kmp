@@ -44,7 +44,8 @@ internal fun authorizationPollDelayMillis(beat: Int): Long = when (beat) {
  * Each order has its own schedule. It stops being polled when its entry is resolved, when it is gone
  * (acknowledged), when a read is refused with HTTP 401, or once [AUTHORIZATION_POLL_CAP_MILLIS] have
  * passed since it was recorded. Any other failure is retried on its next beat. An entry left open is
- * closed by `acknowledge()` or by the store's lifetime.
+ * closed by `acknowledge()` or by the store's lifetime. [acknowledged] and [refreshNow] keep the list
+ * in step with the controller's own `acknowledge()` and `refresh()`.
  */
 @HiPayInternalApi
 @HiPayExperimentalApi
@@ -125,6 +126,28 @@ public class AuthorizationPoller(
                 else -> seen.filter { it.polling && it.nextAt <= now() }.forEach { poll(it) }
             }
         }
+    }
+
+    /** Drops [orderId] from the list, once its store entry has been acknowledged. */
+    public fun acknowledged(orderId: String) {
+        state.update { list -> list.filterNot { it.snapshot.orderId == orderId } }
+    }
+
+    /**
+     * Reads [orderId] now, with the signature kept from its registration, and updates the list at once.
+     * Null for an order this poller does not follow, or one whose entry is gone (then dropped). A
+     * resolved answer stops its polling; an open one never revives an order the cap or a 401 stopped.
+     * Read failures are thrown, not retried.
+     */
+    public suspend fun refreshNow(orderId: String): HiPayPendingPayment? {
+        val entry = state.value.firstOrNull { it.snapshot.orderId == orderId } ?: return null
+        val refreshed = refresh(orderId, entry.signature)
+        if (refreshed == null) {
+            state.update { list -> list.filterNot { it.registration === entry.registration } }
+        } else {
+            replace(entry) { it.copy(snapshot = refreshed, done = it.done || !refreshed.isOpen) }
+        }
+        return refreshed
     }
 
     private suspend fun poll(entry: Tracked) {

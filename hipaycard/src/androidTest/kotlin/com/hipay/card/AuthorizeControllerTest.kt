@@ -213,6 +213,72 @@ class AuthorizeControllerTest {
         }
     }
 
+    // ---- acknowledge() / refresh() keep the list in step ----
+
+    private fun captured(orderId: String) = com.hipay.card.recovery.HiPayPendingPayment(
+        orderId, TransactionState.COMPLETED, "1.00", "EUR", 0, true,
+        status = "118", isOpen = false, isAuthorization = true,
+    )
+
+    @Test
+    fun acknowledgeDropsTheOrderAtOnceEvenOnceResolved_andClearsTheStore() {
+        val controller = newCardController()
+        try {
+            controller.refreshResolver = { orderId, _ -> captured(orderId) }
+            runBlocking {
+                controller.authorize(orderId = "AUTH-ACK", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                controller.refresh("AUTH-ACK")
+            }
+            assertFalse(controller.authorizations.value.single().isOpen)
+
+            assertTrue(runBlocking { controller.acknowledge("AUTH-ACK") })
+
+            assertTrue(controller.authorizations.value.isEmpty())
+            val left = runBlocking { hiPayPaymentRecovery(context, config).unresolvedPayments() }
+            assertTrue(left.none { it.orderId == "AUTH-ACK" })
+        } finally {
+            controller.dispose()
+        }
+    }
+
+    @Test
+    fun refreshReadsWithTheAuthorizeSignatureAndUpdatesTheListAtOnce() {
+        val controller = newCardController()
+        try {
+            val signatures = mutableListOf<String?>()
+            controller.refreshResolver = { orderId, signature -> signatures += signature; captured(orderId) }
+
+            val refreshed = runBlocking {
+                controller.authorize(
+                    orderId = "AUTH-REF", amount = "1.00", description = "d", redirectScheme = "hipaydemo", signature = "order-sig",
+                )
+                controller.refresh("AUTH-REF")
+            }
+
+            assertEquals("118", refreshed?.status)
+            assertEquals(listOf<String?>("order-sig"), signatures)
+            val listed = controller.authorizations.value.single()
+            assertEquals("118", listed.status)
+            assertFalse(listed.isOpen)
+        } finally {
+            controller.dispose()
+        }
+    }
+
+    @Test
+    fun refreshOfAnOrderThisControllerDidNotAuthorizeIsNull() {
+        val controller = newCardController()
+        try {
+            var reads = 0
+            controller.refreshResolver = { orderId, _ -> reads++; captured(orderId) }
+
+            assertEquals(null, runBlocking { controller.refresh("UNKNOWN") })
+            assertEquals(0, reads)
+        } finally {
+            controller.dispose()
+        }
+    }
+
     private fun Throwable?.hiPayCode(): HiPayErrorCode =
         (this as? HiPayException)?.code ?: throw AssertionError("expected a HiPayException, got $this")
 

@@ -178,6 +178,111 @@ class AuthorizationPollerTest {
     }
 
     @Test
+    fun anAcknowledgedOrderLeavesTheListAtOnceAndIsNeverReadAgain() = runTest {
+        val h = Harness(this) { _, _ -> entry() }
+        h.register(entry("A"))
+        h.register(entry("B"))
+        val job = launch { h.poller.run() }
+
+        h.poller.acknowledged("A")
+
+        assertEquals(listOf("B"), h.poller.authorizations.value.map { it.orderId })
+        advanceTimeBy(5_001)
+        assertEquals(emptyList(), h.times("A"))
+        job.cancel()
+    }
+
+    @Test
+    fun anOrderStoppedByA401CanStillBeAcknowledged() = runTest {
+        val h = Harness(this) { _, _ -> throw httpFailure(401, HiPayErrorCode.API) }
+        h.register(entry(createdAt = 0))
+        val job = launch { h.poller.run() }
+        advanceTimeBy(5_001)
+        assertEquals(1, h.poller.authorizations.value.size)
+
+        h.poller.acknowledged("ORDER-1")
+
+        assertTrue(h.poller.authorizations.value.isEmpty())
+        job.cancel()
+    }
+
+    @Test
+    fun refreshNowReadsWithTheKeptSignatureAndUpdatesTheListAtOnce() = runTest {
+        val h = Harness(this) { _, _ -> entry(status = "118", open = false) }
+        h.register(entry())
+        val job = launch { h.poller.run() }
+
+        val refreshed = h.poller.refreshNow("ORDER-1")
+
+        assertEquals("118", refreshed?.status)
+        assertEquals(listOf(0L), h.times(), "read now, not on the next beat")
+        assertEquals(listOf<String?>("sig"), h.signatures)
+        val listed = h.poller.authorizations.value.single()
+        assertEquals("118", listed.status)
+        assertFalse(listed.isOpen)
+        advanceTimeBy(600_000)
+        assertEquals(1, h.reads.size, "a resolved order is listed, not polled")
+        job.cancel()
+    }
+
+    @Test
+    fun refreshNowOfAnUnknownOrderIsNullWithNoRead() = runTest {
+        val h = Harness(this) { _, _ -> entry() }
+
+        assertEquals(null, h.poller.refreshNow("UNKNOWN"))
+        assertTrue(h.reads.isEmpty())
+    }
+
+    @Test
+    fun refreshNowDropsAGoneEntry() = runTest {
+        val h = Harness(this) { _, _ -> null }
+        h.register(entry())
+
+        assertEquals(null, h.poller.refreshNow("ORDER-1"))
+        assertTrue(h.poller.authorizations.value.isEmpty())
+    }
+
+    @Test
+    fun refreshNowThrowsAndKeepsTheEntry() = runTest {
+        val h = Harness(this) { _, _ -> throw httpFailure(401, HiPayErrorCode.API) }
+        h.register(entry())
+
+        val e = runCatching { h.poller.refreshNow("ORDER-1") }.exceptionOrNull()
+
+        assertEquals(401, (e as? HiPayException)?.httpStatus)
+        assertEquals("116", h.poller.authorizations.value.single().status)
+    }
+
+    @Test
+    fun refreshNowNeverRevivesPollingStoppedByTheCap() = runTest {
+        val h = Harness(this) { _, _ -> entry(status = "112") }
+        h.register(entry(createdAt = 0))
+        val job = launch { h.poller.run() }
+        advanceTimeBy(3_600_000)
+        val polled = h.reads.size
+
+        h.poller.refreshNow("ORDER-1")
+        advanceTimeBy(600_000)
+
+        assertEquals(polled + 1, h.reads.size, "only the explicit read")
+        assertEquals("112", h.poller.authorizations.value.single().status)
+        job.cancel()
+    }
+
+    @Test
+    fun anOpenRefreshKeepsTheOrderPolled() = runTest {
+        val h = Harness(this) { _, _ -> entry(status = "112") }
+        h.register(entry())
+        val job = launch { h.poller.run() }
+
+        h.poller.refreshNow("ORDER-1")
+        advanceTimeBy(5_001)
+
+        assertEquals(listOf(0L, 5_000L), h.times())
+        job.cancel()
+    }
+
+    @Test
     fun anOrderTheStoreNeverRecordedIsStillListedAndPolled() = runTest {
         val h = Harness(this) { _, _ -> throw IllegalStateException("no recovery entry") }
         h.register(snapshot = null, orderId = "LOST-1")

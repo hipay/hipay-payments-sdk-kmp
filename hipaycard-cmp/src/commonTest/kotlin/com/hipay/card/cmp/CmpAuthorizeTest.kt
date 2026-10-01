@@ -156,6 +156,63 @@ class CmpAuthorizeTest {
         polling.cancel()
     }
 
+    // ---- acknowledge() / refresh() keep the list in step ----
+
+    private val resolved = HiPayPendingPayment("AUTH-1", TransactionState.COMPLETED, "1.00", "EUR", 0, true)
+
+    @Test
+    fun acknowledgeDropsTheOrderAtOnceEvenOnceResolved() = runTest {
+        val c = controller()
+        val acked = mutableListOf<String>()
+        c.acknowledgeResolver = { orderId -> acked += orderId; true }
+        c.refreshResolver = { _, _ -> resolved }
+        c.authorizeOrder()
+        c.refresh("AUTH-1")
+        assertFalse(c.authorizations.value.single().isOpen, "resolved: listed, no longer polled")
+
+        assertTrue(c.acknowledge("AUTH-1"))
+
+        assertEquals(listOf("AUTH-1"), acked, "acknowledged in the store")
+        assertTrue(c.authorizations.value.isEmpty())
+    }
+
+    @Test
+    fun refreshReadsWithTheAuthorizeSignatureAndUpdatesTheListAtOnce() = runTest {
+        val c = controller()
+        val reads = mutableListOf<Pair<String, String?>>()
+        c.refreshResolver = { orderId, signature -> reads += orderId to signature; resolved }
+        c.authorizeOrder(signature = "order-sig")
+
+        val refreshed = c.refresh("AUTH-1")
+
+        assertEquals(TransactionState.COMPLETED, refreshed?.lastState)
+        assertEquals(listOf<Pair<String, String?>>("AUTH-1" to "order-sig"), reads)
+        val listed = c.authorizations.value.single()
+        assertEquals(TransactionState.COMPLETED, listed.lastState)
+        assertFalse(listed.isOpen)
+    }
+
+    @Test
+    fun refreshOfAnOrderThisControllerDidNotAuthorizeIsNull() = runTest {
+        val c = controller()
+        val reads = mutableListOf<String>()
+        c.refreshResolver = { orderId, _ -> reads += orderId; resolved }
+
+        assertNull(c.refresh("UNKNOWN"))
+        assertTrue(reads.isEmpty(), "no read")
+    }
+
+    @Test
+    fun aRefusedRefreshThrowsAndKeepsTheEntry() = runTest {
+        val c = controller()
+        c.refreshResolver = { _, _ -> throw IllegalStateException("401") }
+        c.authorizeOrder()
+
+        assertFailsWith<IllegalStateException> { c.refresh("AUTH-1") }
+
+        assertTrue(c.authorizations.value.single().isOpen)
+    }
+
     @Test
     fun tokenizeRefusesAnUnpayableCardLikePayAndKeepsTheFields() = runTest {
         val c = controller()

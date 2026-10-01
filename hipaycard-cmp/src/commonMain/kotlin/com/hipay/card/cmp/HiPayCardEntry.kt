@@ -214,6 +214,21 @@ expect class HiPayCardController(
     suspend fun pollAuthorizations()
 
     /**
+     * Acknowledges [orderId] in the recovery store and drops it from [authorizations] at once. Returns
+     * whether a store entry was removed. After a process restart, use `HiPayPaymentRecovery` instead.
+     */
+    @HiPayExperimentalApi
+    suspend fun acknowledge(orderId: String): Boolean
+
+    /**
+     * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
+     * [authorizations] at once. Null for an order this controller did not authorize, or whose entry is
+     * gone. Throws on a refused or failed read, as `refreshPayment` does.
+     */
+    @HiPayExperimentalApi
+    suspend fun refresh(orderId: String): HiPayPendingPayment?
+
+    /**
      * Result of the most recent `pay(saveCard = true)` save attempt (observable), for the host to
      * react to (e.g. a "card saved" / "card not saved" notice). Null when no save was attempted.
      */

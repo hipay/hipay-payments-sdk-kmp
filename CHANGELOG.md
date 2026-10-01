@@ -45,6 +45,7 @@ the iOS XCFramework/SPM package.
 - **Experimental `authorize(token, ...)`** on Compose Multiplatform and the native Android
   controller: places the authorization from a token you already hold, e.g. from `tokenize()`, with
   3DS and follow-up as `authorize()`.
+- **Experimental `acknowledge()` and `refresh()` on the card controller** keep `authorizations` in step at once.
 - **The card controller reports which step of a payment it is on** — tokenizing, creating the order,
   authenticating, confirming — so a host can show its own progress wording instead of one opaque
   spinner. Read-only, and `null` when idle.

@@ -686,6 +686,9 @@ public class CmpCardController(
      *  resolver is asked. */
     internal var refreshResolver: (suspend (orderId: String, signature: String?) -> HiPayPendingPayment?)? = null
 
+    /** In-module test seam for the recovery store's acknowledge — null in production. */
+    internal var acknowledgeResolver: (suspend (orderId: String) -> Boolean)? = null
+
     /** In-module test seam for the polling clock, so a test runs it on virtual time. Read once, when
      *  the poller is first used; null in production, where it is the wall clock. */
     internal var pollClock: (() -> Long)? = null
@@ -989,6 +992,28 @@ public class CmpCardController(
         @OptIn(HiPayInternalApi::class)
         poller.run()
     }
+
+    /**
+     * Acknowledges [orderId] in the recovery store, as `HiPayPaymentRecovery.acknowledge` does, and
+     * drops it from [authorizations] at once. Returns whether a store entry was removed.
+     */
+    @HiPayExperimentalApi
+    @OptIn(HiPayInternalApi::class)
+    public suspend fun acknowledge(orderId: String): Boolean {
+        val removed = acknowledgeResolver?.invoke(orderId)
+            ?: withContext(storeDispatcher) { (recoveryStore ?: createCmpPendingPaymentStore(config).also { recoveryStore = it }).acknowledge(orderId) }
+        poller.acknowledged(orderId)
+        return removed
+    }
+
+    /**
+     * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
+     * [authorizations] at once. Null for an order this controller did not authorize, or whose entry is
+     * gone. Throws on a refused or failed read, as `refreshPayment` does.
+     */
+    @HiPayExperimentalApi
+    @OptIn(HiPayInternalApi::class)
+    public suspend fun refresh(orderId: String): HiPayPendingPayment? = poller.refreshNow(orderId)
 
     private class PlacedOrder(val token: String, val transaction: Transaction)
 
