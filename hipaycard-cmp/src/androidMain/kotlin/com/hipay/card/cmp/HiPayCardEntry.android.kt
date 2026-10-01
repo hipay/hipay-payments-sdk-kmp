@@ -1,19 +1,25 @@
 package com.hipay.card.cmp
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import com.hipay.card.HiPayCardNetwork
+import com.hipay.card.authorization.HiPayAuthorization
+import com.hipay.card.model.CardToken
+import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.card.store.SavedCard
 import com.hipay.card.store.SavedCardOutcome
 import com.hipay.card.style.HiPayCardEntryStyle
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
+import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.CustomerInfo
 import com.hipay.card.PaymentPhase
 import com.hipay.core.gateway.model.OrderOptions
 import com.hipay.core.gateway.model.Transaction
 import com.hipay.core.monitoring.HiPayIntegrationSurface
 import com.hipay.core.monitoring.HiPayInternalApi
+import kotlinx.coroutines.flow.StateFlow
 import com.hipay.card.HiPayCardEntry as NativeCardEntry
 import com.hipay.card.HiPayCardEntryController as NativeController
 
@@ -121,6 +127,77 @@ actual class HiPayCardController actual constructor(
         options = options,
     )
 
+    @HiPayExperimentalApi
+    actual suspend fun authorize(
+        orderId: String,
+        amount: String,
+        currency: String,
+        description: String,
+        language: String,
+        redirectScheme: String,
+        authenticationIndicator: Int,
+        signature: String?,
+        customer: CustomerInfo?,
+        shipping: CustomerInfo?,
+        threeDS: HiPayThreeDSMode,
+        saveCard: Boolean,
+        options: OrderOptions?,
+    ): HiPayAuthorization = delegate.authorize(
+        orderId = orderId,
+        amount = amount,
+        currency = currency,
+        description = description,
+        language = language,
+        redirectScheme = redirectScheme,
+        authenticationIndicator = authenticationIndicator,
+        signature = signature,
+        customer = customer,
+        shipping = shipping,
+        autoPresent3DS = true,
+        saveCard = saveCard,
+        options = options,
+    )
+
+    @HiPayExperimentalApi
+    actual suspend fun authorize(
+        token: CardToken,
+        orderId: String,
+        amount: String,
+        currency: String,
+        description: String,
+        language: String,
+        redirectScheme: String,
+        authenticationIndicator: Int,
+        signature: String?,
+        customer: CustomerInfo?,
+        shipping: CustomerInfo?,
+        threeDS: HiPayThreeDSMode,
+        options: OrderOptions?,
+    ): HiPayAuthorization = delegate.authorize(
+        token = token,
+        orderId = orderId,
+        amount = amount,
+        currency = currency,
+        description = description,
+        language = language,
+        redirectScheme = redirectScheme,
+        authenticationIndicator = authenticationIndicator,
+        signature = signature,
+        customer = customer,
+        shipping = shipping,
+        autoPresent3DS = true,
+        options = options,
+    )
+
+    @HiPayExperimentalApi
+    actual suspend fun tokenize(multiUse: Boolean): CardToken = delegate.tokenize(multiUse)
+
+    @HiPayExperimentalApi
+    actual val authorizations: StateFlow<List<HiPayPendingPayment>> get() = delegate.authorizations
+
+    @HiPayExperimentalApi
+    actual suspend fun pollAuthorizations() = delegate.pollAuthorizations()
+
     actual val paymentPhase: PaymentPhase? get() = delegate.paymentPhase
 
     actual val lastSaveOutcome: SavedCardOutcome? get() = delegate.lastSaveOutcome
@@ -139,6 +216,9 @@ actual fun HiPayCardEntry(
     localeOverride: String?,
     style: HiPayCardEntryStyle,
 ) {
+    // Authorizations are followed only while the card view is on screen.
+    @OptIn(HiPayExperimentalApi::class)
+    LaunchedEffect(controller) { controller.pollAuthorizations() }
     // The native renderer applies the shared style, so this delegation inherits the styled look.
     NativeCardEntry(
         controller = controller.delegate,

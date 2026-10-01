@@ -73,7 +73,7 @@ check_cmp_facade() {
     found=$(grep -c "$what" "$file" || true)
     if [ "$found" -ne "$expected" ]; then
         echo "ERROR: $file — expected $expected '$what', found $found." >&2
-        echo "       Both pay() and payWithSavedCard() must carry the caller's OrderOptions." >&2
+        echo "       pay(), payWithSavedCard() and both authorize() must carry the caller's OrderOptions." >&2
         fail=1
     else
         echo "OK: ${file##*/} — $found/$expected ($what)"
@@ -81,11 +81,11 @@ check_cmp_facade() {
 }
 
 check_cmp_facade hipaycard-cmp/src/commonMain/kotlin/com/hipay/card/cmp/HiPayCardEntry.kt \
-    2 "options: OrderOptions? = null"
+    4 "options: OrderOptions? = null"
 check_cmp_facade hipaycard-cmp/src/androidMain/kotlin/com/hipay/card/cmp/HiPayCardEntry.android.kt \
-    2 "options = options,"
+    4 "options = options,"
 check_cmp_facade hipaycard-cmp/src/iosMain/kotlin/com/hipay/card/cmp/HiPayCardEntry.ios.kt \
-    2 "options = options,"
+    4 "options = options,"
 
 # --- The Swift surface lives in a submodule ------------------------------------------------------
 # Without it the file reads are empty and every check below would report "no longer attaches its

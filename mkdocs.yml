@@ -54,6 +54,7 @@ nav:
       - iOS: integration/ios.md
       - Kotlin / Compose Multiplatform: integration/cmp.md
   - Apple Pay: integration/apple-pay.md
+  - Advanced mode: advanced-mode.md
   - Accessibility: accessibility.md
   - Privacy: privacy.md
   - Changelog: changelog.md

@@ -163,6 +163,15 @@ val checkCmpSurface = tasks.register<Exec>("checkCmpSurface") {
 }
 tasks.named("check") { dependsOn(checkCmpSurface) }
 
+// Authorization-polling gate: each CMP card composable must follow its controller's authorizations
+// while on screen. No test harness can observe that line, so it is checked statically.
+val checkAuthorizationPolling = tasks.register<Exec>("checkAuthorizationPolling") {
+    group = "verification"
+    description = "Asserts every CMP card view polls its authorizations"
+    commandLine("bash", rootDir.resolve("scripts/check-authorization-polling.sh").absolutePath)
+}
+tasks.named("check") { dependsOn(checkAuthorizationPolling) }
+
 mavenPublishing {
     publishToMavenCentral()
 

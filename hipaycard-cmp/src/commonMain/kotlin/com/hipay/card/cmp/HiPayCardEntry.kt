@@ -2,16 +2,21 @@ package com.hipay.card.cmp
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.hipay.card.authorization.HiPayAuthorization
+import com.hipay.card.model.CardToken
+import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.card.store.DEFAULT_SAVED_CARDS_DISPLAY_COUNT
 import com.hipay.card.store.SavedCard
 import com.hipay.card.style.HiPayCardEntryStyle
 import com.hipay.card.store.SavedCardOutcome
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
+import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.CustomerInfo
 import com.hipay.card.PaymentPhase
 import com.hipay.core.gateway.model.OrderOptions
 import com.hipay.core.gateway.model.Transaction
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * CMP card-entry controller (Epic 10) — the shared, Compose-Multiplatform contract a
@@ -140,6 +145,73 @@ expect class HiPayCardController(
         threeDS: HiPayThreeDSMode = HiPayThreeDSMode.IN_APP_SESSION,
         options: OrderOptions? = null,
     ): Transaction
+
+    /**
+     * Places an `Authorization` order instead of a sale, for a backend that captures or cancels it
+     * itself. Same routing, 3DS and card handling as [pay], one-click included (the token is then the
+     * stored multi-use one). Returns the token, in memory only, the `transactionReference` (null when
+     * the response was lost: reconcile by [orderId]) and the final [Transaction]. The order is then
+     * followed in [authorizations] while [HiPayCardEntry] is on screen.
+     */
+    @HiPayExperimentalApi
+    suspend fun authorize(
+        orderId: String,
+        amount: String,
+        currency: String = "EUR",
+        description: String,
+        language: String = "en_GB",
+        redirectScheme: String,
+        authenticationIndicator: Int = 0,
+        signature: String? = null,
+        customer: CustomerInfo? = null,
+        shipping: CustomerInfo? = null,
+        threeDS: HiPayThreeDSMode = HiPayThreeDSMode.IN_APP_SESSION,
+        saveCard: Boolean = false,
+        options: OrderOptions? = null,
+    ): HiPayAuthorization
+
+    /**
+     * Places the `Authorization` order from an existing [token], e.g. one from [tokenize]: same 3DS and
+     * follow-up as the other [authorize], without touching the card fields or a selected saved card.
+     * The payment product comes from the token's brand (unknown: `HiPayException(VALIDATION)`, no
+     * order) and a multi-use token declares the order one-click. The returned
+     * [HiPayAuthorization.token] is `token.token`.
+     */
+    @HiPayExperimentalApi
+    suspend fun authorize(
+        token: CardToken,
+        orderId: String,
+        amount: String,
+        currency: String = "EUR",
+        description: String,
+        language: String = "en_GB",
+        redirectScheme: String,
+        authenticationIndicator: Int = 0,
+        signature: String? = null,
+        customer: CustomerInfo? = null,
+        shipping: CustomerInfo? = null,
+        threeDS: HiPayThreeDSMode = HiPayThreeDSMode.IN_APP_SESSION,
+        options: OrderOptions? = null,
+    ): HiPayAuthorization
+
+    /**
+     * Tokenizes the entered card and returns the token, with no order. **No 3DS runs here**: an order
+     * your backend places from this token authenticates nothing. With a saved card selected, returns
+     * its stored token without a network call, and [multiUse] is ignored. The CVV is cleared.
+     */
+    @HiPayExperimentalApi
+    suspend fun tokenize(multiUse: Boolean = false): CardToken
+
+    /**
+     * The authorizations this controller placed, newest first. Polled while [HiPayCardEntry] is on
+     * screen, for ten minutes at most, until captured, cancelled or acknowledged.
+     */
+    @HiPayExperimentalApi
+    val authorizations: StateFlow<List<HiPayPendingPayment>>
+
+    /** Follows [authorizations] until cancelled; [HiPayCardEntry] calls it while on screen. Single-flight. */
+    @HiPayExperimentalApi
+    suspend fun pollAuthorizations()
 
     /**
      * Result of the most recent `pay(saveCard = true)` save attempt (observable), for the host to

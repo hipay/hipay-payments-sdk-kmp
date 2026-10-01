@@ -29,6 +29,6 @@ public class CardToken(
     @SerialName("card_category") public val cardCategory: String? = null,
     @SerialName("forbidden_issuer_country") public val forbiddenIssuerCountry: Boolean? = null,
 ) {
-    // Deliberately terse: token + brand + backend-masked pan only.
-    override fun toString(): String = "CardToken(token=$token, brand=$brand, pan=$pan)"
+    // Deliberately terse: brand + backend-masked pan only, the token redacted.
+    override fun toString(): String = "CardToken(token=<redacted>, brand=$brand, pan=$pan)"
 }

@@ -38,6 +38,13 @@ the iOS XCFramework/SPM package.
   order that does not use them.
 - **The vertical gap between card fields is now settable** on the shared style. Left alone it keeps
   each platform's current spacing, so an existing integration's layout does not move.
+- **Experimental advanced mode on Compose Multiplatform**: `authorize()` places an authorization your
+  backend captures or cancels, and returns the token and transaction reference; `tokenize()` returns a
+  token with no order and **no 3DS**. The token is never persisted. An authorization is followed while
+  the card view is on screen. Opt in with `@HiPayExperimentalApi`; see the Advanced mode page.
+- **Experimental `authorize(token, ...)`** on Compose Multiplatform and the native Android
+  controller: places the authorization from a token you already hold, e.g. from `tokenize()`, with
+  3DS and follow-up as `authorize()`.
 - **The card controller reports which step of a payment it is on** — tokenizing, creating the order,
   authenticating, confirming — so a host can show its own progress wording instead of one opaque
   spinner. Read-only, and `null` when idle.

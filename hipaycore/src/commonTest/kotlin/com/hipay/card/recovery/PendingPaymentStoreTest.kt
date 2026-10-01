@@ -5,6 +5,7 @@ import com.hipay.core.Environment
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
 import com.hipay.core.HiPayConfig
+import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.TransactionState
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
@@ -12,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@OptIn(HiPayExperimentalApi::class)
 class PendingPaymentStoreTest {
 
     private val hour = 60L * 60 * 1000
@@ -134,11 +136,119 @@ class PendingPaymentStoreTest {
     }
 
     @Test
+    fun anAuthorizedOrderStaysOpenUntilItsCaptureIsSeen() {
+        val raw = FakeRawSecureStore()
+        val store = store(raw)
+        store.record("ORDER-1", "10.00", "EUR", authorization = true)
+
+        store.complete("ORDER-1", "ref", TransactionState.COMPLETED, "116")
+        assertTrue(store.unresolvedPayments().single().isOpen, "authorized, not captured yet")
+        assertEquals("116", store.unresolvedPayments().single().status)
+        assertTrue(raw.blob!!.contains("\"resolvedAt\":null"))
+
+        store.complete("ORDER-1", "ref", TransactionState.COMPLETED, "118")
+        assertFalse(store.unresolvedPayments().single().isOpen, "captured by the backend")
+    }
+
+    @Test
+    fun aStaleOpenAnswerNeverReopensAResolvedEntry() {
+        val raw = FakeRawSecureStore()
+        val store = store(raw)
+        store.record("ORDER-1", "10.00", "EUR", authorization = true)
+        store.complete("ORDER-1", null, TransactionState.COMPLETED, "118")
+        val resolvedBlob = raw.blob!!
+
+        clock += hour
+        store.complete("ORDER-1", "ref", TransactionState.COMPLETED, "116")
+
+        val entry = store.unresolvedPayments().single()
+        assertFalse(entry.isOpen, "a terminal entry stays terminal")
+        assertEquals("118", entry.status)
+        assertEquals(TransactionState.COMPLETED, entry.lastState)
+        assertTrue(entry.referenceKnown, "a newly learned reference is kept")
+        assertEquals(
+            Regex("\"resolvedAt\":\\d+").find(resolvedBlob)!!.value,
+            Regex("\"resolvedAt\":\\d+").find(raw.blob!!)!!.value,
+            "its resolution time is untouched",
+        )
+    }
+
+    @Test
+    fun anAnswerWithoutAStatusNeverErasesTheKnownOne() {
+        val store = store()
+        store.record("ORDER-1", "10.00", "EUR", authorization = true)
+        store.complete("ORDER-1", "ref", TransactionState.COMPLETED, "116")
+
+        store.complete("ORDER-1", "ref", TransactionState.COMPLETED)
+
+        val entry = store.unresolvedPayments().single()
+        assertEquals("116", entry.status)
+        assertTrue(entry.isOpen)
+        assertTrue(entry.isAuthorization)
+    }
+
+    @Test
+    fun theStrictReadThrowsWhenStorageCannotBeRead() {
+        assertFailsWith<RuntimeException> { store(FakeRawSecureStore(failRead = true)).unresolvedPaymentsOrThrow() }
+        // A corrupt blob is not a failure to read: nothing in it is recoverable.
+        assertTrue(store(FakeRawSecureStore(blob = "{not json")).unresolvedPaymentsOrThrow().isEmpty())
+    }
+
+    @Test
+    fun anAuthorizationStaysOpenOnlyOnItsAllowList() {
+        val open = listOf(
+            TransactionState.PENDING to null, TransactionState.FORWARDING to "140",
+            TransactionState.COMPLETED to "116", TransactionState.COMPLETED to "112",
+            TransactionState.COMPLETED to "142",
+            // A capture requested and not yet confirmed.
+            TransactionState.COMPLETED to "117",
+            // Nothing proves a capture without a status.
+            TransactionState.COMPLETED to null,
+        )
+        val closed = listOf(
+            TransactionState.COMPLETED to "118", TransactionState.COMPLETED to "119",
+            TransactionState.COMPLETED to "173",
+            TransactionState.COMPLETED to "115",
+            TransactionState.DECLINED to "113", TransactionState.ERROR to null,
+        )
+        (open.map { it to false } + closed.map { it to true }).forEach { (answer, resolved) ->
+            val store = store()
+            store.record("ORDER-1", "10.00", "EUR", authorization = true)
+            store.complete("ORDER-1", "ref", answer.first, answer.second)
+            assertEquals(!resolved, store.unresolvedPayments().single().isOpen, "$answer")
+        }
+    }
+
+    @Test
+    fun aSaleIsResolvedByAnyTerminalStateWhateverItsStatus() {
+        val store = store()
+        store.record("ORDER-1", "10.00", "EUR")
+
+        store.complete("ORDER-1", "ref", TransactionState.COMPLETED, "116")
+
+        assertFalse(store.unresolvedPayments().single().isOpen)
+    }
+
+    @Test
+    fun anEnvelopeWrittenBeforeTheAuthorizationFieldsStillDecodes() {
+        val blob = """{"version":1,"payments":[{"orderId":"ORDER-1","reference":"ref","amount":"1.00",""" +
+            """"currency":"EUR","state":"COMPLETED","createdAt":1,"resolvedAt":null}]}"""
+        val store = store(FakeRawSecureStore(blob = blob))
+
+        val entry = store.unresolvedPayments().single()
+        assertEquals("ORDER-1", entry.orderId)
+        assertEquals(null, entry.status)
+        // Read as the sale it was: the old rule applies.
+        store.complete("ORDER-1", null, TransactionState.COMPLETED, "116")
+        assertFalse(store.unresolvedPayments().single().isOpen)
+    }
+
+    @Test
     fun theStoredPayloadCarriesNoCardData() {
         val raw = FakeRawSecureStore()
         val store = store(raw)
-        store.record("ORDER-1", "10.00", "EUR")
-        store.complete("ORDER-1", "800000000001", TransactionState.COMPLETED)
+        store.record("ORDER-1", "10.00", "EUR", authorization = true)
+        store.complete("ORDER-1", "800000000001", TransactionState.COMPLETED, "116")
 
         val blob = raw.blob!!
         listOf("pan", "cvc", "cvv", "token", "holder", "card", "signature").forEach { forbidden ->
@@ -146,7 +256,10 @@ class PendingPaymentStoreTest {
         }
         // Asserted positively too, so a future field cannot slip in unnoticed.
         assertEquals(
-            setOf("version", "payments", "orderId", "reference", "amount", "currency", "state", "createdAt", "resolvedAt"),
+            setOf(
+                "version", "payments", "orderId", "reference", "amount", "currency", "state", "createdAt",
+                "resolvedAt", "status", "authorization",
+            ),
             Regex("\"([a-zA-Z]+)\":").findAll(blob).map { it.groupValues[1] }.toSet(),
         )
     }

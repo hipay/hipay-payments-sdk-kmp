@@ -3,7 +3,9 @@ package com.hipay.card.recovery
 
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayException
+import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.GatewayClient
+import com.hipay.core.monitoring.HiPayInternalApi
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -40,6 +42,9 @@ public class PendingPaymentResolver internal constructor(
      * gateway finds it from the order id, so the window between sending an order and losing its
      * response is not a dead end. The reference it returns is kept, so the next read goes direct.
      *
+     * An authorization stays open while it waits for its capture (status `116`): see
+     * [PendingPaymentStore.complete].
+     *
      * A terminal answer does NOT delete the entry: only [acknowledge] or its lifetime does, so a host
      * that dies between this call and its own bookkeeping can ask again.
      *
@@ -48,15 +53,29 @@ public class PendingPaymentResolver internal constructor(
      * the payment failed.
      */
     @Throws(HiPayException::class, CancellationException::class)
-    public suspend fun refreshPayment(orderId: String, signature: String? = null): HiPayPendingPayment? {
-        store.unresolvedPayments().firstOrNull { it.orderId == orderId } ?: return null
+    public suspend fun refreshPayment(orderId: String, signature: String? = null): HiPayPendingPayment? =
+        refresh(orderId, signature, strict = false)
+
+    /**
+     * The authorization poller's read: as [refreshPayment], but storage that cannot be read throws,
+     * so null always means the entry is positively absent.
+     */
+    @HiPayInternalApi
+    @Throws(Exception::class)
+    public suspend fun refreshTracked(orderId: String, signature: String?): HiPayPendingPayment? =
+        refresh(orderId, signature, strict = true)
+
+    @OptIn(HiPayExperimentalApi::class)
+    private suspend fun refresh(orderId: String, signature: String?, strict: Boolean): HiPayPendingPayment? {
+        fun entries() = if (strict) store.unresolvedPaymentsOrThrow() else store.unresolvedPayments()
+        entries().firstOrNull { it.orderId == orderId } ?: return null
         val reference = store.referenceFor(orderId)
         val transaction = if (reference != null) {
             gateway.getTransaction(reference, signature)
         } else {
             gateway.getTransactionByOrderId(orderId, signature)
         }
-        store.complete(orderId, transaction.transactionReference ?: reference, transaction.state)
-        return store.unresolvedPayments().firstOrNull { it.orderId == orderId }
+        store.complete(orderId, transaction.transactionReference ?: reference, transaction.state, transaction.status)
+        return entries().firstOrNull { it.orderId == orderId }
     }
 }

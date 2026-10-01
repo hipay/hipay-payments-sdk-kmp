@@ -4,6 +4,7 @@ package com.hipay.card.recovery
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
+import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.Transaction
 import com.hipay.core.gateway.model.TransactionState
 
@@ -18,6 +19,11 @@ import com.hipay.core.gateway.model.TransactionState
  * @property referenceKnown whether HiPay answered with a transaction reference. False means the
  *   order's response was lost before one arrived — the payment is still recoverable, the gateway
  *   finding it from [orderId] itself.
+ * @property status the gateway status last observed (`116` authorized, `118` captured…), null until
+ *   the order is answered.
+ * @property isAuthorization whether the order was an `Authorization` your backend captures itself.
+ * @property isOpen whether the entry is still unresolved: for an authorization, not yet captured,
+ *   cancelled or refused. Read this rather than interpreting [status] yourself.
  */
 public class HiPayPendingPayment(
     public val orderId: String,
@@ -27,10 +33,42 @@ public class HiPayPendingPayment(
     public val createdAt: Long,
     public val referenceKnown: Boolean,
 ) {
+    @HiPayExperimentalApi
+    public var status: String? = null
+        private set
+
+    @HiPayExperimentalApi
+    public var isAuthorization: Boolean = false
+        private set
+
+    // Decided by the store's terminal rule; the default covers an instance built by a host.
+    @HiPayExperimentalApi
+    public var isOpen: Boolean = !lastState.isTerminal()
+        private set
+
+    // A secondary constructor keeps the public one, and its binary signature, unchanged.
+    @OptIn(HiPayExperimentalApi::class)
+    internal constructor(
+        orderId: String,
+        lastState: TransactionState,
+        amount: String,
+        currency: String,
+        createdAt: Long,
+        referenceKnown: Boolean,
+        status: String?,
+        isOpen: Boolean,
+        isAuthorization: Boolean,
+    ) : this(orderId, lastState, amount, currency, createdAt, referenceKnown) {
+        this.status = status
+        this.isOpen = isOpen
+        this.isAuthorization = isAuthorization
+    }
+
     // The reference is deliberately absent, and so is anything that could rebuild a payment.
+    @OptIn(HiPayExperimentalApi::class)
     override fun toString(): String =
-        "HiPayPendingPayment(orderId=$orderId, lastState=$lastState, amount=$amount $currency, " +
-            "createdAt=$createdAt, referenceKnown=$referenceKnown)"
+        "HiPayPendingPayment(orderId=$orderId, lastState=$lastState, status=$status, isOpen=$isOpen, " +
+            "amount=$amount $currency, createdAt=$createdAt, referenceKnown=$referenceKnown)"
 }
 
 /** A payment left unanswered is kept this long — seven days. */

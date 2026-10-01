@@ -3,9 +3,12 @@ package com.hipay.card.recovery
 import com.hipay.core.Environment
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayException
+import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.GatewayClient
+import com.hipay.core.gateway.model.Operation
 import com.hipay.core.gateway.model.OrderRequest
 import com.hipay.core.gateway.model.TransactionState
+import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.golden.GOLDEN_ORDER_RESPONSE
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -21,14 +24,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(HiPayExperimentalApi::class)
 class PendingPaymentResolverTest {
 
     private val config = HiPayConfig("user", "pass", Environment.STAGE)
     private var clock = 1_000_000L
     private val store = PendingPaymentStore(FakeRawSecureStore(), { clock })
 
-    private fun order(id: String = "ORDER-1") = OrderRequest(
+    private fun order(id: String = "ORDER-1", operation: Operation = Operation.SALE) = OrderRequest(
         orderId = id,
+        operation = operation,
         paymentProduct = "visa",
         amount = "1.00",
         description = "d",
@@ -130,5 +135,36 @@ class PendingPaymentResolverTest {
 
         // The entry survives, so the question can be asked again.
         assertEquals(1, store.unresolvedPayments().size)
+    }
+
+    @Test
+    fun aHostRefreshKeepsAnAuthorizedOrderOpenUntilItIsCaptured() = runTest {
+        var status = "116"
+        val engine = MockEngine { request ->
+            val body = if (request.url.encodedPath.contains("/transaction/")) {
+                """{"transaction":{"state":"completed","status":"$status","transactionReference":"800000000001"}}"""
+            } else {
+                """{"state":"completed","status":"116","transactionReference":"800000000001"}"""
+            }
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        GatewayClient(config, engine, store).requestNewOrder(order(operation = Operation.AUTHORIZATION))
+        assertTrue(store.unresolvedPayments().single().isOpen, "the order's own answer keeps it open")
+
+        assertTrue(resolver(engine).refreshPayment("ORDER-1")!!.isOpen, "still 116")
+
+        status = "118"
+        assertFalse(resolver(engine).refreshPayment("ORDER-1")!!.isOpen, "captured")
+    }
+
+    @OptIn(HiPayInternalApi::class)
+    @Test
+    fun thePollerReadThrowsWhenTheStoreCannotAnswer() = runTest {
+        val unreadable = PendingPaymentStore(FakeRawSecureStore(failRead = true), { clock })
+        val resolver = PendingPaymentResolver(unreadable, GatewayClient(config, json(GOLDEN_ORDER_RESPONSE), unreadable))
+
+        // The host's read says "not ours"; the poller's must not, or it would drop a live order.
+        assertNull(resolver.refreshPayment("ORDER-1"))
+        assertFailsWith<RuntimeException> { resolver.refreshTracked("ORDER-1", null) }
     }
 }
