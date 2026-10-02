@@ -1051,7 +1051,8 @@ public class HiPayCardEntryController(
     /**
      * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
      * [authorizations] at once. Null for an order this controller did not authorize, or whose entry is
-     * gone. Throws on a refused or failed read, as `refreshPayment` does.
+     * gone. Throws on a refused or failed read, as `refreshPayment` does, and when the recovery store
+     * could not record the order.
      */
     @HiPayExperimentalApi
     @OptIn(HiPayInternalApi::class)

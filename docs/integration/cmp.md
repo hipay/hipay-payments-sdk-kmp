@@ -345,7 +345,9 @@ never that the payment failed — the entry is kept, so retry later.
 
 ## Advanced mode (experimental)
 
-For a backend that captures orders itself. Opt in with `@OptIn(HiPayExperimentalApi::class)`.
+For a backend that captures orders itself. It extends this standard integration (the card component
+and its controller, and the Apple Pay flow); it is not the [headless core](#headless-core-advanced).
+Opt in with `@OptIn(HiPayExperimentalApi::class)`.
 
 | Call | What it does |
 |---|---|

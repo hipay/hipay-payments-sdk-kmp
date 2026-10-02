@@ -1,7 +1,9 @@
 # Advanced mode (experimental)
 
-For a backend that finalises orders itself. It covers two authorizations: the card, with
-`authorize()`, and Apple Pay ([Apple Pay](#apple-pay)). Next to `pay()`, the Compose Multiplatform card
+For a backend that finalises orders itself. It is part of the **standard Compose Multiplatform
+integration** (the `HiPayCardEntry` component and its controller, and the Apple Pay button flow), not of
+the headless core. It covers two authorizations: the card, with `authorize()`, and Apple Pay
+([Apple Pay](#apple-pay)). Next to `pay()`, the Compose Multiplatform card
 controller offers `authorize(...)`: it places an **`Authorization`** order instead of a sale, runs 3DS
 in the SDK exactly as `pay()` does, and returns a `HiPayAuthorization`: the card `token`, the
 `transactionReference` and the final `Transaction` (`completed`, status `116` once authorized). Your
@@ -11,8 +13,9 @@ backend then captures or cancels it.
 which must never ship in an app. Your backend captures; see [Capture and cancel](#capture-and-cancel).
 To authorize and capture in one step from the app, use `pay()` (a `Sale`).
 
-**Compose Multiplatform only**, Android and iOS. The native Android controller has the same functions
-but does not poll; native iOS and the Swift SDK are out of scope.
+**Compose Multiplatform only**, Android and iOS. On Android the CMP controller delegates to the native
+card controller, which therefore carries the same experimental functions; that is an implementation
+detail, not a supported native integration. Native iOS and the Swift SDK are out of scope.
 
 ## Opt in
 
@@ -56,17 +59,19 @@ transaction and a **null `transactionReference`**. Reconcile by your own `orderI
 
 ## One-click and saved cards
 
-The returned `token` is **in memory only**: the SDK never persists it, nor the signature, outside the
-saved-card store.
+The returned `token` is **in memory only**. The SDK never persists the signature, and keeps a token
+only when a card is saved, in its saved-card store.
 
 - **One-click:** select a saved card (the payer does it in the component, or call
   `selectSavedCard(card)`), then call `authorize()`. It routes through the card's stored **multi-use**
   token exactly as `pay()` does, and returns that token.
-- **Saving a card:** `authorize(..., saveCard = true)` on a first, authenticated payment saves the card
-  and returns its **reusable** token. Your backend can place recurring orders from it.
+- **Saving a card:** `authorize(..., saveCard = true)`, or the payer turning on the component's "Save
+  this card" switch, saves the card on a first, authenticated payment and returns its **reusable**
+  token. Your backend can place recurring orders from it. `saveCard` is ignored when a saved card is
+  selected.
 - **New card without `saveCard`:** the token is single-use and the order consumes it.
 
-### Why no tokenize-only call
+### Why the token comes from `authorize()`
 
 Tokenizing on your side would move 3DS/SCA and payment recovery out of the SDK. A single-use token is
 consumed by one order, and a reusable token must come from a first authenticated payment. `authorize()`
@@ -83,8 +88,8 @@ your backend, rather than interpreting `status` yourself; `isAuthorization` tell
 - Each order on its own schedule: 5 s, 10 s, 20 s, then 30 s, restarting each time the card view
   appears.
 - At most 10 minutes from the moment the order was recorded.
-- It carries on while the order is pending or its status is `116`, `112`, `142` or `117`, and stops
-  otherwise, on an entry already acknowledged, or on a `401` (bad signature). Other failures are
+- It carries on while the order is pending or in 3DS, completed without a status yet, or at status
+  `116`, `112`, `142` or `117`, and stops otherwise, on an entry already acknowledged, or on a `401` (bad signature). Other failures are
   retried on the next beat.
 
 An entry left open (cap reached, `401`, app killed) is closed by `acknowledge(orderId)` or by the

@@ -14,7 +14,10 @@ import com.hipay.core.gateway.model.TransactionState
  */
 public sealed class ApplePayPaymentResult {
 
-    /** The gateway captured the payment. The only outcome that means the customer was charged. */
+    /**
+     * The gateway finished the order. For a sale it is captured: the only outcome that means the
+     * customer was charged. For an authorization, read the transaction's `status` (116 = authorized).
+     */
     public class Completed internal constructor(public val transaction: Transaction) : ApplePayPaymentResult()
 
     /** The issuer refused the authorization. A normal business outcome — the sheet showed a failure. */
@@ -28,8 +31,8 @@ public sealed class ApplePayPaymentResult {
      *
      * How to reconcile depends on what could be recovered: with a [Transaction.transactionReference]
      * the transaction can be re-queried directly; without one the order call never answered, so
-     * [orderId] is the only handle on the payment and it has to be reconciled server-side (through the
-     * merchant backend or the notification, since the gateway offers no lookup by order id).
+     * [orderId] is the only handle on the payment and it has to be reconciled server-side (a transaction
+     * read by order id, the merchant backend or the notification).
      */
     public class Pending internal constructor(
         public val transaction: Transaction,

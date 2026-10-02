@@ -172,7 +172,7 @@ expect class HiPayCardController(
 
     /**
      * The authorizations this controller placed, newest first. Polled while [HiPayCardEntry] is on
-     * screen, for ten minutes at most, until captured, cancelled or acknowledged.
+     * screen, for ten minutes at most, until captured, cancelled or acknowledged; a `401` stops it.
      */
     @HiPayExperimentalApi
     val authorizations: StateFlow<List<HiPayPendingPayment>>
@@ -191,7 +191,8 @@ expect class HiPayCardController(
     /**
      * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
      * [authorizations] at once. Null for an order this controller did not authorize, or whose entry is
-     * gone. Throws on a refused or failed read, as `refreshPayment` does.
+     * gone. Throws on a refused or failed read, as `refreshPayment` does, and when the recovery store could not
+     * record the order.
      */
     @HiPayExperimentalApi
     suspend fun refresh(orderId: String): HiPayPendingPayment?

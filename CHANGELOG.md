@@ -41,7 +41,7 @@ the iOS XCFramework/SPM package.
 - **Experimental advanced mode on Compose Multiplatform**: `authorize()` places an authorization your
   backend captures or cancels, with 3DS in the SDK, and returns the token and transaction reference.
   One-click goes through a selected saved card; `saveCard = true` returns a reusable token. An
-  authorization is followed while the card view is on screen. Opt in with `@HiPayExperimentalApi`;
+  authorization is followed while the card view is on screen. Opt in with `@OptIn(HiPayExperimentalApi::class)`;
   see the Advanced mode page.
 - **Experimental `acknowledge()` and `refresh()` on the card controller** keep `authorizations` in step at once.
 - **The card controller reports which step of a payment it is on** — tokenizing, creating the order,
