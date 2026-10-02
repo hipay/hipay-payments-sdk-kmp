@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import com.hipay.card.HiPayCardNetwork
 import com.hipay.card.authorization.HiPayAuthorization
-import com.hipay.card.model.CardToken
 import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.card.store.SavedCard
 import com.hipay.card.store.SavedCardOutcome
@@ -157,40 +156,6 @@ actual class HiPayCardController actual constructor(
         saveCard = saveCard,
         options = options,
     )
-
-    @HiPayExperimentalApi
-    actual suspend fun authorize(
-        token: CardToken,
-        orderId: String,
-        amount: String,
-        currency: String,
-        description: String,
-        language: String,
-        redirectScheme: String,
-        authenticationIndicator: Int,
-        signature: String?,
-        customer: CustomerInfo?,
-        shipping: CustomerInfo?,
-        threeDS: HiPayThreeDSMode,
-        options: OrderOptions?,
-    ): HiPayAuthorization = delegate.authorize(
-        token = token,
-        orderId = orderId,
-        amount = amount,
-        currency = currency,
-        description = description,
-        language = language,
-        redirectScheme = redirectScheme,
-        authenticationIndicator = authenticationIndicator,
-        signature = signature,
-        customer = customer,
-        shipping = shipping,
-        autoPresent3DS = true,
-        options = options,
-    )
-
-    @HiPayExperimentalApi
-    actual suspend fun tokenize(multiUse: Boolean): CardToken = delegate.tokenize(multiUse)
 
     @HiPayExperimentalApi
     actual val authorizations: StateFlow<List<HiPayPendingPayment>> get() = delegate.authorizations

@@ -2,7 +2,6 @@ package com.hipay.card.validation
 
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
-import com.hipay.core.monitoring.HiPayInternalApi
 
 /**
  * Local card-input validation (FR11) — minimal mirror of the legacy iOS
@@ -130,14 +129,6 @@ internal fun ensureValidForTokenization(
         throw validationError("cvc: must be empty or 3-4 digits")
     }
 }
-
-/**
- * What `tokenize()` raises when the entered card is not payable (an invalid field, or a network the
- * merchant does not accept): the same [HiPayErrorCode.VALIDATION] a payment on invalid input gets.
- */
-@HiPayInternalApi
-public fun cardNotPayableError(): HiPayException =
-    validationError("card: not payable (an invalid field, or a network the merchant does not accept)")
 
 private fun validationError(fieldAndReason: String): HiPayException =
     HiPayException(

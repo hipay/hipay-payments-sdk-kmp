@@ -1,10 +1,10 @@
 // A HiPayException can only be built inside the core: its constructor is internal there.
 @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+@file:OptIn(com.hipay.core.monitoring.HiPayInternalApi::class)
 
 package com.hipay.card.cmp
 
 import com.hipay.card.PaymentPhase
-import com.hipay.card.model.CardToken
 import com.hipay.card.recovery.createPendingPaymentStore
 import com.hipay.card.store.OneClickError
 import com.hipay.card.store.OneClickErrorReason
@@ -12,7 +12,6 @@ import com.hipay.card.store.SavedCard
 import com.hipay.card.store.createSecureCardStore
 import com.hipay.core.Environment
 import com.hipay.core.HiPayConfig
-import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
 import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.Operation
@@ -21,7 +20,6 @@ import com.hipay.core.gateway.model.Transaction
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -418,100 +416,5 @@ class CmpOneClickControllerTest {
         assertTrue(entry.isOpen)
         assertTrue(entry.isAuthorization)
         assertFalse(createPendingPaymentStore(config).unresolvedPayments().single().toString().contains(card.token))
-    }
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun tokenize_withASelectedCard_returnsTheStoredTokenWithoutANetworkCall() = runBlocking {
-        seedCard()
-        val c = CmpCardController(config, oneClickEnabled = true)
-        c.refreshSavedCards()
-        val card = assertNotNull(c.selectedSavedCard)
-        c.tokenResolver = { fail("a saved card is never re-tokenized") }
-        c.orderResolver = { _, _ -> fail("tokenize places no order") }
-
-        val token = c.tokenize(multiUse = false)
-
-        assertEquals(card.token, token.token)
-        assertEquals(1, token.multiUse, "multiUse is ignored: the stored token is multi-use")
-        assertEquals(card.maskedPan, token.pan)
-    }
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun authorizeFromAToken_ignoresTheSelectedSavedCard() = runBlocking {
-        seedCard()
-        val c = CmpCardController(config, oneClickEnabled = true)
-        c.refreshSavedCards()
-        val card = assertNotNull(c.selectedSavedCard)
-        val token = CardToken(token = "b".repeat(64), multiUse = 0, brand = "mastercard")
-        var captured: OrderRequest? = null
-        c.orderResolver = { order, _ ->
-            captured = order
-            Transaction("completed", status = "116", transactionReference = "800000000002")
-        }
-
-        val result = c.authorize(token, orderId = "OC-AUTH-T", amount = "5.00", description = "d", redirectScheme = "hipaydemo")
-
-        val order = assertNotNull(captured)
-        assertEquals(token.token, order.cardToken)
-        assertEquals("mastercard", order.paymentProduct)
-        assertFalse(order.oneClick)
-        assertEquals(token.token, result.token)
-        assertEquals(card, c.selectedSavedCard, "the selection is left alone")
-    }
-
-    private fun unknownToken() = HiPayException(code = HiPayErrorCode.SERVER, message = "Unknown Token", httpStatus = 500, apiCode = 3040001)
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun authorizeFromAToken_aRejectedStoredToken_purgesThatCard_andThrowsCardNoLongerValid() = runBlocking {
-        seedCard()
-        val c = CmpCardController(config, oneClickEnabled = true)
-        c.refreshSavedCards()
-        val card = assertNotNull(c.selectedSavedCard)
-        c.orderResolver = { _, _ -> throw unknownToken() }
-
-        val e = assertFailsWith<HiPayException> {
-            c.authorize(CardToken(token = card.token, multiUse = 1, brand = "VISA"), orderId = "OC-AUTH-CNLV", amount = "5.00", description = "d", redirectScheme = "hipaydemo")
-        }
-
-        assertEquals(HiPayErrorCode.CARD_NO_LONGER_VALID, e.code)
-        assertTrue(c.savedCards.isEmpty(), "purged and reloaded")
-        assertNull(c.selectedSavedCard)
-        assertTrue(createSecureCardStore(config).list().isEmpty())
-        assertFalse(c.isProcessing)
-    }
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun authorizeFromAToken_aRejectedForeignToken_isRethrown_andKeepsTheSavedCards() = runBlocking {
-        seedCard()
-        val c = CmpCardController(config, oneClickEnabled = true)
-        c.refreshSavedCards()
-        val card = assertNotNull(c.selectedSavedCard)
-        c.orderResolver = { _, _ -> throw unknownToken() }
-
-        val e = assertFailsWith<HiPayException> {
-            c.authorize(CardToken(token = "b".repeat(64), brand = "VISA"), orderId = "OC-AUTH-FOREIGN", amount = "5.00", description = "d", redirectScheme = "hipaydemo")
-        }
-
-        assertEquals(HiPayErrorCode.SERVER, e.code)
-        assertEquals(card, c.selectedSavedCard)
-    }
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun authorizeFromAToken_aDecline_leavesTheSelectedCardAndItsErrorAlone() = runBlocking {
-        seedCard()
-        val c = CmpCardController(config, oneClickEnabled = true)
-        c.refreshSavedCards()
-        val card = assertNotNull(c.selectedSavedCard)
-        c.orderResolver = { _, _ -> Transaction("declined", status = "113", transactionReference = "800000000003") }
-
-        c.authorize(CardToken(token = "b".repeat(64), brand = "VISA"), orderId = "OC-AUTH-DECL", amount = "5.00", description = "d", redirectScheme = "hipaydemo")
-
-        assertEquals(card, c.selectedSavedCard)
-        assertNull(c.lastOneClickError)
     }
 }

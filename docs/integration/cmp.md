@@ -343,6 +343,20 @@ never that the payment failed — the entry is kept, so retry later.
 > webhook. This API exists so your app can re-open the right screen and never conclude "failed" from
 > an interruption.
 
+## Advanced mode (experimental)
+
+For a backend that captures orders itself. Opt in with `@OptIn(HiPayExperimentalApi::class)`.
+
+| Call | What it does |
+|---|---|
+| `controller.authorize(...)` | Places an `Authorization` order with 3DS in the SDK; returns the token, reference and transaction. |
+| | One-click: select a saved card, then `authorize()`. `saveCard = true` returns the saved card's reusable token. |
+| `controller.refresh(orderId)` / `acknowledge(orderId)` | Reads an authorization now / forgets it once recorded. |
+| `authorizeHiPayApplePayPayment(...)` | Apple Pay authorization (iOS), followed through the [recovery API](#interrupted-payments) with `hiPayApplePayAccountConfig(config, applePayConfig)`. |
+
+Your backend captures with its private credentials; the SDK cannot. Details, limits and the
+subscription token: [Advanced mode](../advanced-mode.md).
+
 ## First stage test — local signature (⚠️ STAGE / TEST ONLY)
 
 > **The HS signature MUST be computed on your backend in production** — never ship the stage

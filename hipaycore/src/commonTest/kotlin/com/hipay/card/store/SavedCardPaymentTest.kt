@@ -3,15 +3,11 @@ package com.hipay.card.store
 import com.hipay.card.model.CardToken
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
-import com.hipay.core.HiPayExperimentalApi
-import com.hipay.core.monitoring.HiPayInternalApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 
 class SavedCardPaymentTest {
 
@@ -106,57 +102,6 @@ class SavedCardPaymentTest {
             holder = "J", expiryMonth = "12", expiryYear = "2031",
         )
         assertEquals("visa", savedCardPaymentProduct(stored))
-    }
-
-    // --- cardTokenPaymentProduct ---
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun tokenProductMapsLikeASavedCard() {
-        for (brand in listOf("VISA", "MASTERCARD", "american-express", "AMERICAN EXPRESS", "maestro", "CB", "bcmc")) {
-            val stored = assertNotNull(savedCardFromToken(fullToken(), brand))
-            assertEquals(savedCardPaymentProduct(stored), cardTokenPaymentProduct(fullToken(brand = brand)))
-        }
-    }
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun tokenProductRefusesAnUnknownOrMissingBrand() {
-        for (brand in listOf("future-brand", null)) {
-            val e = assertFailsWith<HiPayException> { cardTokenPaymentProduct(fullToken(brand = brand)) }
-            assertEquals(HiPayErrorCode.VALIDATION, e.code)
-        }
-    }
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun tokenProductRefusesABlankToken() {
-        for (blank in listOf("", "  ")) {
-            val e = assertFailsWith<HiPayException> { cardTokenPaymentProduct(CardToken(token = blank, brand = "VISA")) }
-            assertEquals(HiPayErrorCode.VALIDATION, e.code)
-        }
-    }
-
-    @OptIn(HiPayExperimentalApi::class, HiPayInternalApi::class)
-    @Test
-    fun theTokenizedChoiceWinsOnlyForItsOwnToken() {
-        val chosen = TokenizedCardProduct("a".repeat(64), "visa")
-        assertEquals("visa", cardTokenPaymentProduct(fullToken(brand = "CB"), chosen))
-        assertEquals("cb", cardTokenPaymentProduct(CardToken(token = "b".repeat(64), brand = "CB"), chosen))
-        assertEquals("cb", cardTokenPaymentProduct(fullToken(brand = "CB"), null))
-        val e = assertFailsWith<HiPayException> {
-            cardTokenPaymentProduct(CardToken(token = "b".repeat(64), brand = "future-brand"), chosen)
-        }
-        assertEquals(HiPayErrorCode.VALIDATION, e.code)
-        assertFalse(chosen.toString().contains("a".repeat(64)))
-    }
-
-    @OptIn(HiPayExperimentalApi::class)
-    @Test
-    fun tokenIsOneClickOnlyWhenMultiUse() {
-        assertTrue(cardTokenIsMultiUse(CardToken(token = "t", multiUse = 1)))
-        assertFalse(cardTokenIsMultiUse(CardToken(token = "t", multiUse = 0)))
-        assertFalse(cardTokenIsMultiUse(CardToken(token = "t")))
     }
 
     // --- cardNoLongerValidOrNull ---

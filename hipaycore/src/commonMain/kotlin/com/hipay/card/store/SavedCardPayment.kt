@@ -6,8 +6,6 @@ import com.hipay.card.validation.CardNetwork
 import com.hipay.card.validation.CardNetworks
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
-import com.hipay.core.HiPayExperimentalApi
-import com.hipay.core.monitoring.HiPayInternalApi
 
 /**
  * Builds the [SavedCard] to persist after a successful payment from the
@@ -80,70 +78,16 @@ public enum class SavedCardOutcome {
  * `"visa"` — the same convention the entry controllers apply when no network
  * is selected.
  */
-public fun savedCardPaymentProduct(card: SavedCard): String = brandPaymentProduct(card.network) ?: "visa"
-
-/**
- * The wire `payment_product` for an order placed from [token], mapped like a saved card's brand.
- * Throws `HiPayException(VALIDATION)` when the token is blank or the brand is missing or unknown: no
- * fallback, since the host chose this token and a wrong network would only be refused by the gateway.
- */
-@HiPayExperimentalApi
-public fun cardTokenPaymentProduct(token: CardToken): String {
-    if (token.token.isBlank()) {
-        throw HiPayException(code = HiPayErrorCode.VALIDATION, message = "Invalid card token — token: blank")
+public fun savedCardPaymentProduct(card: SavedCard): String =
+    when (CardNetworks.fromApiBrand(card.network)) {
+        CardNetwork.VISA -> "visa"
+        CardNetwork.MASTERCARD -> "mastercard"
+        CardNetwork.AMEX -> "american-express"
+        CardNetwork.MAESTRO -> "maestro"
+        CardNetwork.CB -> "cb"
+        CardNetwork.BCMC -> "bcmc"
+        CardNetwork.UNKNOWN, null -> "visa"
     }
-    return brandPaymentProduct(token.brand) ?: throw HiPayException(
-        code = HiPayErrorCode.VALIDATION,
-        message = "Invalid card token — brand: not a card network this SDK can route",
-    )
-}
-
-/**
- * The payment product the payer chose when the controller's last `tokenize()` returned [token]
- * (co-badge choice), kept in memory for that one token. `toString()` never prints the token.
- */
-@HiPayInternalApi
-public class TokenizedCardProduct(private val token: String, public val product: String) {
-    /** Whether [candidate] is the token this choice was made for. */
-    public fun isFor(candidate: CardToken): Boolean = candidate.token.isNotBlank() && candidate.token == token
-
-    override fun toString(): String = "TokenizedCardProduct(product=$product)"
-}
-
-/** The product for [token]: the payer's choice when [tokenized] is for it, else [cardTokenPaymentProduct]. */
-@HiPayExperimentalApi
-@HiPayInternalApi
-public fun cardTokenPaymentProduct(token: CardToken, tokenized: TokenizedCardProduct?): String =
-    tokenized?.takeIf { it.isFor(token) }?.product ?: cardTokenPaymentProduct(token)
-
-/** Whether an order from [token] is declared one-click: the token is reusable. */
-@HiPayExperimentalApi
-public fun cardTokenIsMultiUse(token: CardToken): Boolean = (token.multiUse ?: 0) > 0
-
-private fun brandPaymentProduct(brand: String?): String? = when (CardNetworks.fromApiBrand(brand)) {
-    CardNetwork.VISA -> "visa"
-    CardNetwork.MASTERCARD -> "mastercard"
-    CardNetwork.AMEX -> "american-express"
-    CardNetwork.MAESTRO -> "maestro"
-    CardNetwork.CB -> "cb"
-    CardNetwork.BCMC -> "bcmc"
-    CardNetwork.UNKNOWN, null -> null
-}
-
-/**
- * The [CardToken] `tokenize()` returns for a selected saved card: its stored multi-use token, with no
- * network call. Fields the store does not keep stay null.
- */
-@HiPayExperimentalApi
-public fun cardTokenFromSavedCard(card: SavedCard): CardToken = CardToken(
-    token = card.token,
-    multiUse = 1,
-    brand = card.network,
-    pan = card.maskedPan,
-    cardHolder = card.holder,
-    cardExpiryMonth = card.expiryMonth,
-    cardExpiryYear = card.expiryYear,
-)
 
 /**
  * Identifies a saved-card order rejection that means the stored token is no

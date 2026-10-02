@@ -1,13 +1,11 @@
 # Advanced mode (experimental)
 
-For a backend that finalises orders itself. Next to `pay()`, the Compose Multiplatform card controller
-offers:
-
-- `authorize(...)` places an **`Authorization`** order instead of a sale, runs 3DS in the SDK exactly
-  as `pay()` does, and returns a `HiPayAuthorization`: the card `token`, the `transactionReference` and
-  the final `Transaction` (`completed`, status `116` once authorized). Your backend then captures or
-  cancels it.
-- `tokenize(multiUse = false)` returns a `CardToken` and places no order.
+For a backend that finalises orders itself. It covers two authorizations: the card, with
+`authorize()`, and Apple Pay ([Apple Pay](#apple-pay)). Next to `pay()`, the Compose Multiplatform card
+controller offers `authorize(...)`: it places an **`Authorization`** order instead of a sale, runs 3DS
+in the SDK exactly as `pay()` does, and returns a `HiPayAuthorization`: the card `token`, the
+`transactionReference` and the final `Transaction` (`completed`, status `116` once authorized). Your
+backend then captures or cancels it.
 
 **The SDK cannot capture an authorization.** A capture requires your **private** API credentials,
 which must never ship in an app. Your backend captures; see [Capture and cancel](#capture-and-cancel).
@@ -50,44 +48,29 @@ extracts it from the app capture, refund or cancel on your account, so it stays 
   or let the polling see it while the card view is on screen. `117` (capture requested) keeps the
   entry open until it settles. See [Refresh and acknowledge](#refresh-and-acknowledge).
 
-## Authorize from a token
-
-`authorize(token, orderId, ...)` places the `Authorization` order from a `CardToken` you already hold,
-typically one from `tokenize()`. It exists on CMP and the native Android controller only, not in the
-Swift SDK. Everything after the tokenization is the same as `authorize()`: 3DS in the SDK, the
-recovery entry, the polling, the in-flight guard.
-
-- For the token the controller's last `tokenize()` returned, the payer's network choice made at
-  `tokenize()` (co-badged card) is kept, in memory and for one order only. Any other token takes its
-  product from its brand (`token.brand`), mapped like a saved card. An unknown brand or a blank token
-  throws `HiPayException(VALIDATION)` before any order.
-- A token the gateway no longer knows that is also a saved card's: that card is removed and
-  `CARD_NO_LONGER_VALID` is thrown, as with `payWithSavedCard()`.
-- A multi-use token declares the order one-click.
-- The card fields and a selected saved card are left alone. The returned `token` is `token.token`;
-  nothing new is persisted.
-
-```kotlin
-val token = controller.tokenize()
-val auth = controller.authorize(
-    token, orderId = orderId, amount = "10.00", description = "Order $orderId",
-    redirectScheme = "myapp", signature = signatureFromYourBackend,
-)
-```
-
 ## Lost response
 
 When the order's response is lost, `authorize()` does not throw: it returns the token, a `pending`
 transaction and a **null `transactionReference`**. Reconcile by your own `orderId`
 (`GET /v1/transaction?orderid=…`, signed like the order); the SDK does the same while it polls.
 
-## Tokens
+## One-click and saved cards
 
-- The token is returned **in memory only**. The SDK never persists it, nor the signature.
-- With a saved card selected (one-click), `authorize()` and `tokenize()` return the card's stored
-  **multi-use** token; `tokenize()` then makes no network call and ignores `multiUse`.
-- **`tokenize()` runs no 3DS. An order your backend places from that token is not authenticated**, and
-  carries the liability that goes with it.
+The returned `token` is **in memory only**: the SDK never persists it, nor the signature, outside the
+saved-card store.
+
+- **One-click:** select a saved card (the payer does it in the component, or call
+  `selectSavedCard(card)`), then call `authorize()`. It routes through the card's stored **multi-use**
+  token exactly as `pay()` does, and returns that token.
+- **Saving a card:** `authorize(..., saveCard = true)` on a first, authenticated payment saves the card
+  and returns its **reusable** token. Your backend can place recurring orders from it.
+- **New card without `saveCard`:** the token is single-use and the order consumes it.
+
+### Why no tokenize-only call
+
+Tokenizing on your side would move 3DS/SCA and payment recovery out of the SDK. A single-use token is
+consumed by one order, and a reusable token must come from a first authenticated payment. `authorize()`
+covers both: one-click through a selected saved card, and a reusable token with `saveCard = true`.
 
 ## Following the authorization
 
