@@ -9,12 +9,14 @@ import com.hipay.core.HiPayException
  * their consistency ([resolveRecurringTerms]) and never computes a date or an amount on its own.
  *
  * Amounts are decimal strings exactly representable in the currency's ISO 4217 minor unit ("20.00" or
- * "20" in EUR, "1200" in JPY, "12.345" in TND); extra decimals must be zeros. Dates are calendar days in the customer's local calendar.
+ * "20" in EUR, "1200" in JPY, "12.345" in TND); extra decimals must be zeros. Dates are Gregorian
+ * calendar days, in the customer's time zone.
  *
  * @property oneOffLines what is paid today besides the subscription itself (goods, set-up fee,
  *   prorata), each strictly positive.
  * @property total the amount due today. Optional: it follows from the lines, and when given it must
- *   match them, which catches a forgotten line before the sheet shows a wrong total.
+ *   match them, which catches a forgotten line before the sheet shows a wrong total. A trial counts
+ *   for its first interval only.
  * @property billingAgreement the only text that may contain line breaks; empty means absent.
  */
 internal class ApplePayRecurringTerms(
@@ -41,7 +43,10 @@ internal class ApplePayRegularBilling(
     val endDate: HiPayDate?,
 )
 
-/** A trial running from today to the regular start date, free ("0.00") or paid. */
+/**
+ * A trial running from today to the regular start date, free ("0.00") or paid. [amount] is charged per
+ * interval, the regular one, as Apple shows it; only the first interval is due today.
+ */
 internal class ApplePayTrialBilling(
     val label: String,
     val amount: String,
@@ -148,7 +153,8 @@ internal fun resolveRecurringTerms(
         ResolvedLine(line.label, amount)
     }
 
-    // Due today: the one-off lines, the first instalment unless it starts later, and the trial.
+    // Due today: the one-off lines, the first instalment unless it starts later, and the first trial
+    // interval.
     val expected = lines.sumOf { it.amount.minorUnits } +
         (if (regular.startDate == null) regularAmount.minorUnits else 0L) +
         (trial?.amount?.minorUnits ?: 0L)

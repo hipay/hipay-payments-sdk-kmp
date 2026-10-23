@@ -270,9 +270,10 @@ class ApplePayRecurringRequestBuilderTest {
 
     // --- Dates: noon, Gregorian, device time zone ------------------------------------------------
 
-    // The noon date reads back as the same day through the Gregorian, Buddhist and Japanese calendars.
+    // Read back, the noon date is 12:00 on that day in the Gregorian calendar, and the matching day in the
+    // Buddhist and Japanese calendars.
     @Test
-    fun noonDate_readsBackAsTheSameDayThroughOtherCalendars() {
+    fun noonDate_readsBackAsThatDayInEachCalendar() {
         val date = HiPayDate(2028, 2, 29).toNoonDate()
         assertEquals(listOf(2028L, 2L, 29L, 12L, 0L), gregorianParts(date))
 
@@ -306,13 +307,22 @@ class ApplePayRecurringRequestBuilderTest {
 
     // --- Matrix: iOS < 16 and no terms -----------------------------------------------------------
 
+    // Terms on a system without recurring support: the guard refuses them with its VALIDATION message.
     @Test
-    fun recurringUnsupported_isRejectedBeforeAnyRecurringClassIsTouched() {
+    fun recurringUnsupported_failsWithTheRequiresIos16Message() {
         val e = assertFailsWith<HiPayException> {
             buildPaymentRequest(sheet(), recurring = simpleTerms(), recurringSupported = false)
         }
         assertEquals(HiPayErrorCode.VALIDATION, e.code)
         assertEquals("Apple Pay recurring: requires iOS 16", e.message)
+    }
+
+    // Without the predicate the builder asks the OS: every simulator runtime here is iOS 16 or later.
+    @Test
+    fun defaultSupportCheck_onIos16OrLater_carriesTheRecurringRequest() {
+        val request = buildPaymentRequest(sheet(), simpleTerms())
+        assertNotNull(request.recurringPaymentRequest)
+        assertEquals("Premium subscription", request.recurringPaymentRequest?.paymentDescription)
     }
 
     // The sheet shows the terms' total; the order charges its own amount. They must agree.
