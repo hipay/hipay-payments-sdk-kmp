@@ -1,5 +1,5 @@
 // PCI: com.hipay.card path — never log here.
-package com.hipay.card.applepay
+package com.hipay.card.recurring
 
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSCalendarIdentifierGregorian
@@ -20,15 +20,17 @@ internal fun todayLocalGregorian(timeZone: NSTimeZone = NSTimeZone.systemTimeZon
     return HiPayDate(components.year.toInt(), components.month.toInt(), components.day.toInt())
 }
 
-/** The day at 12:00 local time: a daylight-saving shift can then never move the displayed day. */
-internal fun HiPayDate.toNoonDate(timeZone: NSTimeZone = NSTimeZone.systemTimeZone): NSDate {
+/**
+ * The day at 12:00 local time: a daylight-saving shift can then never move the displayed day. Null
+ * when the calendar cannot represent it (a year far beyond what `NSDate` supports).
+ */
+internal fun HiPayDate.toNoonDate(timeZone: NSTimeZone = NSTimeZone.systemTimeZone): NSDate? {
     val components = NSDateComponents()
     components.year = year.toLong()
     components.month = month.toLong()
     components.day = day.toLong()
     components.hour = 12
-    // The date was validated in shared code, so the calendar always resolves it.
-    return requireNotNull(gregorian(timeZone).dateFromComponents(components))
+    return gregorian(timeZone).dateFromComponents(components)
 }
 
 // Explicit Gregorian: a Buddhist or Japanese device calendar would otherwise shift the year.
