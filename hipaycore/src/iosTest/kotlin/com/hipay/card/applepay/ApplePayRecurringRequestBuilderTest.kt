@@ -38,6 +38,9 @@ import platform.Foundation.timeIntervalSinceDate
 import platform.Foundation.timeZoneWithName
 import platform.Foundation.valueForKey
 import platform.darwin.NSObject
+import platform.PassKit.PKMerchantCapability3DS
+import platform.PassKit.PKPaymentNetworkCartesBancaires
+import platform.PassKit.PKPaymentNetworkVisa
 import platform.PassKit.PKPaymentRequest
 import platform.PassKit.PKPaymentSummaryItem
 import platform.PassKit.PKRecurringPaymentSummaryItem
@@ -266,6 +269,71 @@ class ApplePayRecurringRequestBuilderTest {
         assertEquals("FR", request.countryCode)
     }
 
+    // Three distinct texts, each in its own place: the store name on the total, the plan label on the
+    // recurring lines, the description on the recurring request.
+    @Test
+    fun labels_comeFromTheirOwnSources() {
+        listOf(
+            null,
+            TrialBilling("Gold trial", "0", RecurringInterval.MONTH, 1),
+        ).forEach { trialBilling ->
+            val terms = RecurringTerms(
+                if (trialBilling == null) RecurringPlan.SIMPLE else RecurringPlan.TRIAL,
+                "Plan Gold",
+                RecurringBilling("Gold monthly", "9.99", RecurringInterval.MONTH, 1, null, null),
+                trialBilling,
+                "https://demo.hipay.com/abonnement",
+                "https://demo.hipay.com/notify",
+                null,
+            )
+            val resolved = resolveRecurringTerms(terms, "EUR", today)
+            val sheet = ApplePaySheetRequest("merchant.x", "Shop", listOf(CardNetwork.VISA), resolved.total.decimal(), "EUR", "FR")
+            val request = buildPaymentRequest(sheet, recurring = resolved, recurringSupported = true)
+
+            val expectedLabels = listOfNotNull(trialBilling?.label, "Gold monthly", "Shop")
+            assertEquals(expectedLabels, request.items.map { it.label })
+            val recurring = assertNotNull(request.recurringPaymentRequest)
+            assertEquals("Gold monthly", recurring.regularBilling.label)
+            assertEquals(trialBilling?.label, recurring.trialBilling?.label)
+            assertEquals("Plan Gold", recurring.paymentDescription)
+            assertEquals("Plan Gold", (request.valueForKey("recurringPaymentRequest") as NSObject).valueForKey("paymentDescription"))
+        }
+    }
+
+    // A trial plan with a last payment: the trial runs to the start, the regular line from it to the end.
+    @Test
+    fun sheet_trialWithAnEndDate_regularLineRunsFromTheTrialEndToTheEndDate() {
+        val trialBilling = TrialBilling("Abonnement Demo HiPay (trial)", "0", RecurringInterval.MONTH, 1)
+        val request = request(terms(RecurringPlan.TRIAL, regular(endDate = HiPayDate(2027, 11, 20)), trialBilling))
+        assertLines(
+            request,
+            "Abonnement Demo HiPay (trial)" to "0",
+            "Abonnement Demo HiPay" to "9.99",
+            "Abonnement Demo HiPay" to "0",
+        )
+        val (trialLine, regularLine) = request.recurringItems
+        assertSchedule(trialLine, NSCalendarUnitMonth, 1, today, HiPayDate(2026, 11, 20))
+        assertSchedule(regularLine, NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 20), HiPayDate(2027, 11, 20))
+        assertSchedule(request.regularItem, NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 20), HiPayDate(2027, 11, 20))
+    }
+
+    // The recurring sheet keeps the nominal one's 3DS capability, network order and absence of contact fields.
+    @Test
+    fun recurringRequest_keeps3dsNetworksAndNoContactFields() {
+        val resolved = resolveRecurringTerms(terms(), "EUR", today)
+        val sheet = { networks: List<CardNetwork> ->
+            ApplePaySheetRequest("merchant.x", "Abonnement Demo HiPay", networks, "9.99", "EUR", "FR")
+        }
+        val request = buildPaymentRequest(sheet(listOf(CardNetwork.VISA, CardNetwork.CB)), resolved, true)
+        assertEquals(PKMerchantCapability3DS, request.merchantCapabilities)
+        assertEquals(listOf(PKPaymentNetworkVisa, PKPaymentNetworkCartesBancaires), request.supportedNetworks)
+        assertTrue(request.requiredBillingContactFields.orEmpty().isEmpty())
+        assertTrue(request.requiredShippingContactFields.orEmpty().isEmpty())
+
+        val e = assertFailsWith<HiPayException> { buildPaymentRequest(sheet(listOf(CardNetwork.BCMC)), resolved, true) }
+        assertEquals(HiPayErrorCode.VALIDATION, e.code)
+    }
+
     // --- iOS 15 safety: the recurring request is created by name ---------------------------------
 
     // It must still be the real PassKit class, and every property must read back, by name as well as typed.
@@ -364,6 +432,17 @@ class ApplePayRecurringRequestBuilderTest {
         assertEquals("Apple Pay recurring: managementURL must be a valid https URL", e.message)
     }
 
+    @Test
+    fun tokenNotificationUrlRefusedByNSURL_failsNamingTheField() {
+        val terms = RecurringTerms(
+            RecurringPlan.SIMPLE, "Abonnement Demo HiPay", regular(), null,
+            "https://demo.hipay.com/abonnement", "https://a b/", null,
+        )
+        val e = assertFailsWith<HiPayException> { request(terms) }
+        assertEquals(HiPayErrorCode.VALIDATION, e.code)
+        assertEquals("Apple Pay recurring: tokenNotificationURL must be a valid https URL", e.message)
+    }
+
     // Technical guard: with no date horizon, a year NSDate cannot represent fails by name, not with a crash.
     @Test
     fun dateBeyondNSDate_failsNamingTheField() {
@@ -410,6 +489,20 @@ class ApplePayRecurringRequestBuilderTest {
         val today = todayLocalGregorian()
         val parts = gregorianParts(NSDate()).take(3)
         assertEquals(parts, listOf(today.year.toLong(), today.month.toLong(), today.day.toLong()))
+    }
+
+    // Today is read in the given time zone: at any instant, the zones fourteen hours ahead of and eleven
+    // hours behind UTC cannot both share UTC's date, so a computation in UTC fails one of them.
+    @Test
+    fun today_followsTheGivenTimeZone() {
+        listOf("Pacific/Kiritimati", "Pacific/Pago_Pago").forEach { name ->
+            val zone = assertNotNull(NSTimeZone.timeZoneWithName(name))
+            val today = todayLocalGregorian(zone)
+            val calendar = NSCalendar(calendarIdentifier = NSCalendarIdentifierGregorian)!!
+            calendar.timeZone = zone
+            val now = calendar.components(NSCalendarUnitYear or NSCalendarUnitMonth or NSCalendarUnitDay, fromDate = NSDate())
+            assertEquals(listOf(now.year, now.month, now.day), listOf(today.year.toLong(), today.month.toLong(), today.day.toLong()), name)
+        }
     }
 
     // --- No terms --------------------------------------------------------------------------------

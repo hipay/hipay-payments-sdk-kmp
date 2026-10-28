@@ -315,6 +315,82 @@ class RecurringTermsTest {
         trialTerms(regularBilling = regular(startDate = HiPayDate(2026, 11, 20))),
     )
 
+    // --- Plan rules: trials, start dates, end dates ---------------------------------------------
+
+    // A trial sets the start date and the total: on deferred or bounded it would override the merchant's.
+    @Test
+    fun trial_onDeferredOrBounded_isNotExpected() {
+        assertMessage(
+            "trialBilling is not expected for this plan",
+            terms(RecurringPlan.DEFERRED, regularBilling = regular(startDate = HiPayDate(2026, 11, 15)), trialBilling = trial()),
+        )
+        assertMessage(
+            "trialBilling is not expected for this plan",
+            terms(RecurringPlan.BOUNDED, regularBilling = regular(endDate = HiPayDate(2027, 9, 20)), trialBilling = trial()),
+        )
+    }
+
+    @Test
+    fun startDate_todayOrInThePast_isRefusedOnEveryPlanThatTakesIt() {
+        val yesterday = HiPayDate(2026, 10, 19)
+        val end = HiPayDate(2027, 9, 20)
+        assertMessage(
+            "regularBilling.startDate must be after today",
+            terms(RecurringPlan.BOUNDED, regularBilling = regular(startDate = today, endDate = end)),
+        )
+        assertMessage(
+            "regularBilling.startDate must be after today",
+            terms(RecurringPlan.DEFERRED, regularBilling = regular(startDate = yesterday)),
+        )
+        assertMessage(
+            "regularBilling.startDate must be after today",
+            terms(RecurringPlan.BOUNDED, regularBilling = regular(startDate = yesterday, endDate = end)),
+        )
+    }
+
+    @Test
+    fun endDate_invalidCalendarDate_isRefused() {
+        listOf(HiPayDate(2027, 2, 30), HiPayDate(2027, 2, 29), HiPayDate(2027, 13, 1), HiPayDate(2027, 4, 31)).forEach {
+            assertMessage(
+                "regularBilling.endDate must be a valid calendar date",
+                terms(RecurringPlan.BOUNDED, regularBilling = regular(endDate = it)),
+            )
+        }
+        assertMessage(
+            "regularBilling.endDate must be a valid calendar date",
+            trialTerms(regularBilling = regular(endDate = HiPayDate(2027, 2, 30))),
+        )
+    }
+
+    // One interval is intervalCount units, not one unit.
+    @Test
+    fun endDate_oneIntervalSpansTheIntervalCount() {
+        val bounded = { interval: RecurringInterval, count: Int, end: HiPayDate ->
+            terms(RecurringPlan.BOUNDED, regularBilling = regular(interval = interval, intervalCount = count, endDate = end))
+        }
+        assertMessage(
+            "regularBilling.endDate must be at least one interval after today",
+            bounded(RecurringInterval.MONTH, 3, HiPayDate(2027, 1, 19)),
+        )
+        resolve(bounded(RecurringInterval.MONTH, 3, HiPayDate(2027, 1, 20)))
+        assertMessage(
+            "regularBilling.endDate must be at least one interval after today",
+            bounded(RecurringInterval.WEEK, 2, HiPayDate(2026, 11, 2)),
+        )
+        resolve(bounded(RecurringInterval.WEEK, 2, HiPayDate(2026, 11, 3)))
+    }
+
+    // The currency code arrives as the host wrote it.
+    @Test
+    fun currency_inLowerCase_usesItsIsoDecimals() {
+        assertRejected("regularBilling.amount", terms(regularBilling = regular(amount = "1.5")), currency = "jpy")
+        val tnd = resolve(terms(regularBilling = regular(amount = "12.345")), currency = "tnd")
+        assertEquals(12345L, tnd.regular.amount.minorUnits)
+        assertEquals(3, tnd.regular.amount.exponent)
+        assertEquals(3, tnd.total.exponent)
+        assertEquals("TND", tnd.currency)
+    }
+
     // --- Accepted bounds of the plan rules -------------------------------------------------------
 
     @Test
