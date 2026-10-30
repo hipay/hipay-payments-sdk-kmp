@@ -86,6 +86,7 @@ internal class ResolvedBilling(
  * [trial] runs from today to the regular start date, both set.
  */
 internal class ResolvedRecurringTerms(
+    val plan: RecurringPlan,
     val currency: String,
     val paymentDescription: String,
     val trial: ResolvedBilling?,
@@ -159,6 +160,7 @@ internal fun resolveRecurringTerms(
     }
     val (unit, count) = regular.interval.toUnit(regular.intervalCount)
     return ResolvedRecurringTerms(
+        plan = plan,
         currency = currency.uppercase(),
         paymentDescription = terms.paymentDescription,
         trial = trial,

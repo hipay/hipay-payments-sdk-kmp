@@ -46,6 +46,13 @@ public class OrderRequest(
     private var extraFields: Map<String, String> = emptyMap()
 
     /**
+     * The first payment of a subscription the payer enrols in (a customer-initiated transaction that
+     * opens a recurring series): sends `recurring_payment=1` with the card token. Internal: only the
+     * wallet enrolment sets it.
+     */
+    internal var recurringPayment: Boolean = false
+
+    /**
      * Attaches optional gateway parameters and returns this same order, so the call reads as
      * `requestNewOrder(order.withOptions(options), signature)`. Calling it again replaces the previous
      * set; an option never overwrites a field this order already sets. See [OrderOptions].
@@ -95,6 +102,9 @@ public class OrderRequest(
             fields["authentication_indicator"] = authenticationIndicator.toString()
             if (oneClick) {
                 fields["one_click"] = "1"
+            }
+            if (recurringPayment) {
+                fields["recurring_payment"] = "1"
             }
         }
         // Never over a field already set above — the second lock behind OrderOptions.RESERVED_FIELDS, so
