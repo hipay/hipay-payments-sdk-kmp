@@ -144,7 +144,7 @@ public class OrderOptions private constructor(
             "orderid", "amount", "currency", "payment_product", "operation", "description", "language",
             // Return URLs: built from the integrator's scheme, and matched again on the way back.
             "accept_url", "decline_url", "pending_url", "exception_url", "cancel_url",
-            "cardtoken", "eci", "authentication_indicator", "one_click",
+            "cardtoken", "eci", "authentication_indicator", "one_click", "recurring_payment",
             // custom_data is reachable, but only through Builder.customData: one way in, so two
             // callers cannot each believe they own the field.
             "cid", "ipaddr", "custom_data",
