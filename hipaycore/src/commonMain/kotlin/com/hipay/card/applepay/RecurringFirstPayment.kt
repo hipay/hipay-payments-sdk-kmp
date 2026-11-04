@@ -5,12 +5,13 @@ import com.hipay.core.gateway.model.Transaction
 
 /**
  * What the merchant backend needs to charge the next instalments of a subscription: the reusable
- * token and the card it stands for, from the tokenization, and the first payment it opens.
+ * token and the card it stands for, from the tokenization, and the first payment when the SDK placed it.
  *
- * @property paymentProduct the `payment_product` the first payment used (CIT). The next instalments
- *   must send the same one: the first payment's reference belongs to that network, and on a
- *   co-badged card the other network may refuse them.
- * @property transactionReference the first payment's reference, absent when its response was lost.
+ * @property paymentProduct the `payment_product` of the first payment, placed by the SDK or by the
+ *   backend, and of every next instalment: the first payment's reference belongs to that network, and
+ *   on a co-badged card the other network may refuse them.
+ * @property transactionReference the first payment's reference; absent when the SDK placed no payment
+ *   or when its response was lost.
  */
 internal class RecurringMandate(
     val token: String,

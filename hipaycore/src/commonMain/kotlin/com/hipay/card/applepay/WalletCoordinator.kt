@@ -133,6 +133,19 @@ public class WalletCoordinator internal constructor(
                 message = "Apple Pay recurring: total must equal the order amount",
             )
         }
+        return recurringMandate(paymentData, applePayConfig)
+    }
+
+    /**
+     * The token-only enrolment, for any plan: the reusable token and its mandate, and no order. The
+     * merchant backend places the first payment and the next instalments with it, on the mandate's
+     * `paymentProduct` (the network the nominal payment would use). No transaction reference.
+     */
+    @Throws(HiPayException::class, CancellationException::class)
+    internal suspend fun recurringMandate(
+        paymentData: String,
+        applePayConfig: HiPayApplePayConfig,
+    ): RecurringMandate {
         val token = reusableToken(paymentData, applePayConfig)
         return RecurringMandate(
             token = token.token,
