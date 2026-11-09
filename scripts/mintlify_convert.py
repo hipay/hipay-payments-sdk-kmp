@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Generate the mobile SDK pages of the HiPay public docs (Mintlify) from this repo's MkDocs pages.
+
+Usage: scripts/mintlify_convert.py <public-docs-repo> <sdk-version>
+
+Writes only <public-docs-repo>/<folder>/** and the mobile SDK entries of docs.json, as listed in
+docs/mintlify-map.json. MkDocs stays the source: never edit the generated pages by hand.
+"""
+import json
+import posixpath
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+DOCS = REPO / "docs"
+CALLOUTS = {"note": "Note", "warning": "Warning", "danger": "Warning", "tip": "Tip", "info": "Info"}
+KNOWN_TAGS = {"Note", "Warning", "Tip", "Info", "Tabs", "Tab", "CodeGroup", "Steps", "Step", "Card", "CardGroup"}
+GITHUB = "https://github.com/hipay/hipay-payments-sdk-kmp"
+
+
+def fail(msg):
+    sys.exit(f"mintlify_convert: {msg}")
+
+
+# ---------------------------------------------------------------- map
+
+def load_map():
+    m = json.loads((DOCS / "mintlify-map.json").read_text())
+    pages = [g["source"] for g in m["guide"]]
+
+    def walk(items):
+        for it in items:
+            if isinstance(it, str):
+                pages.append(it)
+            else:
+                walk(it["pages"])
+
+    walk(m["reference"]["pages"])
+    for p in pages:
+        if not (DOCS / p).is_file():
+            fail(f"mapped page not found: docs/{p}")
+    return m, pages
+
+
+def slug(m, source):
+    return f"{m['folder']}/{source[:-3]}"
+
+
+# ---------------------------------------------------------------- markdown -> MDX
+
+def expand_snippets(text):
+    def inc(match):
+        path = REPO / match.group(1)
+        if not path.is_file():
+            fail(f"snippet not found: {match.group(1)}")
+        return path.read_text().rstrip("\n")
+    return re.sub(r'(?m)^--8<-- "([^"]+)"$', inc, text)
+
+
+def split_front(text, source):
+    lines = text.split("\n")
+    if not lines[0].startswith("# "):
+        fail(f"{source}: first line must be the H1")
+    title = lines[0][2:].strip()
+    body = "\n".join(lines[1:]).lstrip("\n")
+    first = body.split("\n\n", 1)[0]
+    if first.startswith(("#", "```", "!!!", "===", "|", "-")):
+        first = ""
+    desc = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", first)
+    desc = re.sub(r"[*`]", "", " ".join(desc.split()))
+    return title, desc, body
+
+
+def dedent4(block):
+    return "\n".join(l[4:] if l.startswith("    ") else l.lstrip() if not l.strip() else l for l in block)
+
+
+def indented_block(lines, i):
+    """Collect the 4-space indented block (blank lines included) starting at lines[i]."""
+    block = []
+    while i < len(lines) and (lines[i].startswith("    ") or not lines[i].strip()):
+        block.append(lines[i])
+        i += 1
+    while block and not block[-1].strip():
+        block.pop()
+        i -= 1
+    return block, i
+
+
+def convert_blocks(text):
+    """Admonitions -> callouts, content tabs -> CodeGroup or Tabs. Outside code fences only."""
+    lines, out, i, fence = text.split("\n"), [], 0, False
+    while i < len(lines):
+        ln = lines[i]
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+        if not fence and (m := re.match(r'^!!! (\w+)(?: "(.*)")?\s*$', ln)):
+            kind = CALLOUTS.get(m.group(1))
+            if not kind:
+                fail(f"unsupported admonition: {m.group(1)}")
+            block, i = indented_block(lines, i + 1)
+            inner = dedent4(block).strip("\n")
+            title = f"**{m.group(2)}**\n\n" if m.group(2) else ""
+            out += [f"<{kind}>", title + inner, f"</{kind}>"]
+            continue
+        if not fence and re.match(r'^=== "(.*)"\s*$', ln):
+            tabs = []
+            while i < len(lines) and (m := re.match(r'^=== "(.*)"\s*$', lines[i])):
+                block, i = indented_block(lines, i + 1)
+                tabs.append((m.group(1), dedent4(block).strip("\n")))
+                j = i
+                while j < len(lines) and not lines[j].strip():
+                    j += 1
+                if j < len(lines) and lines[j].startswith("=== "):
+                    i = j
+            code_only = all(re.fullmatch(r"```\w*\n.*?\n```", body, re.S) for _, body in tabs)
+            if code_only:
+                out.append("<CodeGroup>")
+                for label, body in tabs:
+                    out.append(re.sub(r"^```(\w*)", lambda f: f"```{f.group(1)} {label}", body, count=1))
+                out.append("</CodeGroup>")
+            else:
+                out.append("<Tabs>")
+                for label, body in tabs:
+                    out += [f'<Tab title="{label}">', body, "</Tab>"]
+                out.append("</Tabs>")
+            continue
+        out.append(ln)
+        i += 1
+    return "\n".join(out)
+
+
+def escape_prose(text):
+    """MDX treats { } and < as syntax: escape them outside code, drop HTML comments."""
+    out, fence = [], False
+    for ln in text.split("\n"):
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+            out.append(ln)
+            continue
+        if fence:
+            out.append(ln)
+            continue
+        parts = re.split(r"(`[^`]*`)", ln)
+        for k in range(0, len(parts), 2):
+            p = re.sub(r"<!--.*?-->", "", parts[k])
+            p = re.sub(r"<(https?://[^>\s]+)>", r"[\1](\1)", p)
+            p = p.replace("{", r"\{").replace("}", r"\}")
+            p = re.sub(r"<(?!/?(%s)\b)" % "|".join(KNOWN_TAGS), "&lt;", p)
+            parts[k] = p
+        out.append("".join(parts))
+    return "\n".join(out)
+
+
+def rewrite_links(text, source, m, published):
+    base = posixpath.dirname(source)
+
+    def repl(match):
+        label, target = match.group(1), match.group(2)
+        if target.startswith("https://docs.hipay.com/"):
+            return f"[{label}](/{target[len('https://docs.hipay.com/'):]})"
+        if re.match(r"^[a-z]+:", target) or target.startswith("#"):
+            return match.group(0)
+        path, _, anchor = target.partition("#")
+        resolved = posixpath.normpath(posixpath.join(base, path))
+        frag = f"#{anchor}" if anchor else ""
+        if resolved in published:
+            return f"[{label}](/{slug(m, resolved)}{frag})"
+        if (DOCS / resolved).is_file():
+            return f"[{label}]({m['versionedSite']}{resolved[:-3]}/{frag})"
+        fail(f"{source}: broken link {target}")
+
+    out, fence = [], False
+    for ln in text.split("\n"):
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+        out.append(ln if fence or ln.lstrip().startswith("```") else
+                   re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", repl, ln))
+    return "\n".join(out)
+
+
+def convert(source, m, published, version, sidebar):
+    text = expand_snippets((DOCS / source).read_text())
+    title, desc, body = split_front(text, source)
+    body = convert_blocks(body)
+    body = rewrite_links(body, source, m, published)
+    body = escape_prose(body)
+    front = [f'title: "{title}"']
+    if sidebar and sidebar != title:
+        front.append(f'sidebarTitle: "{sidebar}"')
+    if desc:
+        front.append('description: "%s"' % desc.replace('"', '\\"'))
+    header = f"{{/* Generated from {GITHUB} docs/{source}, SDK {version}. Edit the source, not this page. */}}"
+    banner = ""
+    if source.startswith("reference/"):
+        banner = (f"<Info>\nDocuments SDK {version}. Other versions, the changelog and the upgrade notes are on "
+                  f"the [versioned documentation]({m['versionedSite']}).\n</Info>\n\n")
+    return "---\n" + "\n".join(front) + "\n---\n\n" + header + "\n\n" + banner + body.strip() + "\n"
+
+
+# ---------------------------------------------------------------- docs.json
+
+def find_group(nodes, path, where):
+    """Find the nested group by title path, starting at the tab name."""
+    tab = next((t for t in nodes["navigation"]["tabs"] if t.get("tab") == path[0]), None)
+    if not tab:
+        fail(f"docs.json: tab '{path[0]}' not found ({where})")
+    items, node = tab["groups"], tab
+    for name in path[1:]:
+        node = next((g for g in items if isinstance(g, dict) and g.get("group") == name), None)
+        if not node:
+            fail(f"docs.json: group '{' > '.join(path)}' not found ({where}); it was renamed or moved")
+        items = node["pages"]
+    return node
+
+
+def patch_nav(docs_json, m):
+    nav = json.loads(docs_json)
+    folder = m["folder"] + "/"
+    # Guide pages go into groups the docs team owns: place ours in map order, where the first of ours
+    # (or of the placeholders they replace) stood, and leave every other entry untouched.
+    placed, home = {}, {}
+    for g in m["guide"]:
+        node = find_group(nav, g["group"], g["source"])
+        placed.setdefault(id(node), (node, []))[1].append(g)
+        home[slug(m, g["source"])] = id(node)
+    for node, entries in placed.values():
+        ourpages = [slug(m, g["source"]) for g in entries]
+        drop = set(ourpages) | {r for g in entries for r in g.get("replaces", [])}
+        pos = next((k for k, p in enumerate(node["pages"]) if p in drop), len(node["pages"]))
+        rest = [p for p in node["pages"] if p not in drop]
+        before = [p for p in node["pages"][:pos] if p not in drop]
+        node["pages"] = before + ourpages + rest[len(before):]
+
+    def build(items):
+        return [slug(m, it) if isinstance(it, str) else {"group": it["group"], "pages": build(it["pages"])}
+                for it in items]
+
+    parent = find_group(nav, m["reference"]["parent"], "reference")
+    ours = {"group": m["reference"]["group"], "pages": build(m["reference"]["pages"])}
+
+    def owned(g):  # our group, found by its pages so that renaming it never leaves the old one behind
+        flat = json.dumps(g.get("pages", []))
+        return g.get("group") == ours["group"] or f'"{folder}' in flat
+
+    idx = next((k for k, g in enumerate(parent["pages"]) if isinstance(g, dict) and owned(g)), None)
+    if idx is None:
+        parent["pages"].append(ours)
+    else:
+        parent["pages"][idx] = ours
+
+    def prune(items, node):  # drop our pages from anywhere but their own group
+        keep = []
+        for it in items:
+            if isinstance(it, str) and it.startswith(folder) and home.get(it) != id(node):
+                continue
+            if isinstance(it, dict) and "pages" in it and it is not ours:
+                it["pages"] = prune(it["pages"], it)
+            keep.append(it)
+        return keep
+
+    for tab in nav["navigation"]["tabs"]:
+        tab["groups"] = prune(tab["groups"], tab)
+    return nav
+
+
+def dump_like(data, original):
+    """indent=2, keeping on one line the objects the original file writes on one line."""
+    inline = {json.dumps(json.loads(t), sort_keys=True) for t in re.findall(r"\{ \"[^{}\n]*\}", original)}
+
+    def enc(v, ind):
+        pad, inner = " " * ind, " " * (ind + 2)
+        if isinstance(v, dict):
+            if json.dumps(v, sort_keys=True) in inline:
+                return "{ " + ", ".join(f"{json.dumps(k)}: {json.dumps(x, ensure_ascii=False)}" for k, x in v.items()) + " }"
+            if not v:
+                return "{}"
+            return "{\n" + ",\n".join(f"{inner}{json.dumps(k)}: {enc(x, ind + 2)}" for k, x in v.items()) + f"\n{pad}}}"
+        if isinstance(v, list):
+            if not v:
+                return "[]"
+            return "[\n" + ",\n".join(inner + enc(x, ind + 2) for x in v) + f"\n{pad}]"
+        return json.dumps(v, ensure_ascii=False)
+
+    return enc(data, 0)
+
+
+# ---------------------------------------------------------------- main
+
+def main():
+    if len(sys.argv) != 3:
+        fail("usage: mintlify_convert.py <public-docs-repo> <sdk-version>")
+    target, version = Path(sys.argv[1]), sys.argv[2]
+    m, pages = load_map()
+    published = set(pages)
+
+    sidebar = {}
+
+    def titles(items, group=None):
+        for it in items:
+            if isinstance(it, str):
+                sidebar[it] = group
+            else:
+                titles(it["pages"], it["group"])
+
+    titles(m["reference"]["pages"])
+
+    out_root = target / m["folder"]
+    written = set()
+    for source in pages:
+        group = sidebar.get(source)
+        title = split_front(expand_snippets((DOCS / source).read_text()), source)[0]
+        side = title[len(group) + 1:].capitalize() if group and title.startswith(group + " ") else None
+        dest = out_root / (source[:-3] + ".mdx")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(convert(source, m, published, version, side))
+        written.add(dest)
+    for stale in out_root.rglob("*.mdx"):
+        if stale not in written:
+            stale.unlink()
+
+    docs_json = target / "docs.json"
+    before = docs_json.read_text()
+    nav = patch_nav(before, m)
+    if nav != json.loads(before):
+        docs_json.write_text(dump_like(nav, before) + "\n")
+        print("docs.json: navigation updated")
+    print(f"{len(written)} pages written to {out_root}")
+
+
+if __name__ == "__main__":
+    main()

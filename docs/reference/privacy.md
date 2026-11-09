@@ -1,8 +1,8 @@
 # Privacy and store declarations
 
-What the SDK sends on your behalf, and what you have to declare when you publish. None of it is
-configurable, and none of it changes your integration — but you will be asked about it, by your
-security review, your DPO, or a submission form.
+What the SDK sends on your behalf, and what you declare when you publish your app. None of it is
+configurable and none of it changes your integration, but your security review, your DPO and the
+store submission forms will ask about it.
 
 The two forms live in App Store Connect, under **App Privacy**, and in the Play Console, under **Data
 safety**.
@@ -42,7 +42,7 @@ inside your application.
 **Used for tracking: no**, in every case. Nothing is shared with a data broker or an advertising
 network.
 
-Two points worth knowing. Apple exempts payment information *entered outside your app when you never
+Apple exempts payment information *entered outside your app when you never
 have access to it* — that covers **Apple Pay**, so an Apple-Pay-only integration declares no payment
 info. It does **not** cover the card field, where the payer types inside your application, even
 though your own code never sees the number.
@@ -63,11 +63,11 @@ Encrypted in transit: **yes**. Whether a user can request deletion is your own a
 Store taxonomies are revised regularly. The categories above are the right ones; find their current
 labels on the form rather than copying these words.
 
-## In your `PrivacyInfo.xcprivacy` (iOS)
+## iOS privacy manifest
 
 The saved-card store reads and writes one boolean in `UserDefaults`, which Apple lists as a
-required-reason API. The SDK ships no privacy manifest of its own — Apple requires one only from the
-SDKs on its own list, and this one is not on it — so the reason goes in yours:
+required-reason API. The SDK ships no privacy manifest of its own, since Apple requires one only from the
+SDKs on its list, so the reason goes in your `PrivacyInfo.xcprivacy`:
 
 ```xml
 <key>NSPrivacyAccessedAPITypes</key>

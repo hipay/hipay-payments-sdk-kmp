@@ -1,0 +1,23 @@
+/* HiPay colours, taken from the docs.hipay.com theme. */
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #2C0A64;
+  --md-primary-fg-color--light: #4A2A85;
+  --md-primary-fg-color--dark: #1E0745;
+  --md-accent-fg-color: #6B4BC8;
+  --md-typeset-a-color: #4A2A85;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #2C0A64;
+  --md-primary-fg-color--light: #4A2A85;
+  --md-primary-fg-color--dark: #1E0745;
+  --md-accent-fg-color: #C3B0FF;
+  --md-typeset-a-color: #C3B0FF;
+}
+
+/* The HiPay logo is wider than Material's square default. */
+.md-header__button.md-logo img {
+  height: 1.6rem;
+  width: auto;
+}
