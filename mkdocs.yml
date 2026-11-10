@@ -79,7 +79,7 @@ validation:
 nav:
   - Home: index.md
   - Guide:
-      - Mobile SDK: guide/overview.md
+      - Accept Payments on Mobile app: guide/overview.md
       - Apple Pay - App: guide/apple-pay-app.md
   - SDK Reference:
       - Getting started: reference/getting-started.md

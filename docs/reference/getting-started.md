@@ -1,6 +1,6 @@
 # Getting started
 
-Choose the integration that matches your app, then follow its configuration and integration pages. Prepare your HiPay account first: see [Mobile SDK](../guide/overview.md).
+Choose the integration that matches your app, then follow its configuration and integration pages. Prepare your HiPay account first: see [Accept Payments on Mobile app](../guide/overview.md).
 
 ## Pick your integration
 

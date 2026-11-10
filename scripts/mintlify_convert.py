@@ -254,8 +254,11 @@ def convert(source, m, published, version, sidebar):
                   f"the [versioned documentation]({m['versionedSite']}).\n</Info>")
         first = re.search(r"(?m)^(## |<[A-Z])", body)
         cut = first.start() if first else len(body)
-        body = "\n\n".join(p for p in (body[:cut].strip(), banner, body[cut:].strip()) if p)
-    return "---\n" + "\n".join(front) + "\n---\n\n" + header + "\n\n" + body.strip() + "\n"
+        # Reference pages carry the generated-from comment after their introduction, as the editor saves them.
+        body = "\n\n".join(p for p in (body[:cut].strip(), header, banner, body[cut:].strip()) if p)
+    else:
+        body = header + "\n\n" + body
+    return "---\n" + "\n".join(front) + "\n---\n\n" + body.strip() + "\n"
 
 
 def same_content(a, b):

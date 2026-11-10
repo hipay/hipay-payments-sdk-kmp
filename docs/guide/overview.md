@@ -1,4 +1,4 @@
-# Mobile SDK
+# Accept Payments on Mobile app
 
 The HiPay Payments Mobile SDK accepts card payments and Apple Pay in your Android, iOS and Compose
 Multiplatform apps. This page describes what the SDK does and what to prepare before writing code.
