@@ -8,6 +8,8 @@ import com.hipay.card.recurring.RecurringInterval
 import com.hipay.card.recurring.RecurringPlan
 import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.recurring.ResolvedAmount
+import com.hipay.card.recurring.ResolvedBilling
+import com.hipay.card.recurring.ResolvedRecurringTerms
 import com.hipay.card.recurring.TrialBilling
 import com.hipay.card.recurring.resolveRecurringTerms
 import com.hipay.card.recurring.toNoonDate
@@ -59,7 +61,8 @@ import kotlin.test.assertTrue
  */
 class ApplePayRecurringRequestBuilderTest {
 
-    private val today = HiPayDate(2026, 10, 20)
+    private val today = "2026-10-20"
+    private val todayDay = HiPayDate(2026, 10, 20)
 
     private fun sheet(currency: String = "EUR", amount: String = "9.99") = applePaySheetRequest(
         config = HiPayApplePayConfig(
@@ -77,8 +80,8 @@ class ApplePayRecurringRequestBuilderTest {
         amount: String = "9.99",
         interval: RecurringInterval = RecurringInterval.MONTH,
         intervalCount: Int = 1,
-        startDate: HiPayDate? = null,
-        endDate: HiPayDate? = null,
+        startDate: String? = null,
+        endDate: String? = null,
     ) = RecurringBilling("Abonnement Demo HiPay", amount, interval, intervalCount, startDate, endDate)
 
     private fun terms(
@@ -166,14 +169,14 @@ class ApplePayRecurringRequestBuilderTest {
 
     @Test
     fun sheet_deferred_oneLineStartingOnTheStartDate_totalIsZero() {
-        val request = request(terms(RecurringPlan.DEFERRED, regular(startDate = HiPayDate(2026, 11, 15))))
+        val request = request(terms(RecurringPlan.DEFERRED, regular(startDate = "2026-11-15")))
         assertLines(request, "Abonnement Demo HiPay" to "9.99", "Abonnement Demo HiPay" to "0")
         assertSchedule(request.recurringItems.single(), NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 15), end = null)
     }
 
     @Test
     fun sheet_boundedImmediate_oneLineFromNowUntilTheEnd_totalIsTheAmount() {
-        val request = request(terms(RecurringPlan.BOUNDED, regular(endDate = HiPayDate(2027, 9, 20))))
+        val request = request(terms(RecurringPlan.BOUNDED, regular(endDate = "2027-09-20")))
         assertLines(request, "Abonnement Demo HiPay" to "9.99", "Abonnement Demo HiPay" to "9.99")
         assertSchedule(request.recurringItems.single(), NSCalendarUnitMonth, 1, start = null, end = HiPayDate(2027, 9, 20))
     }
@@ -181,7 +184,7 @@ class ApplePayRecurringRequestBuilderTest {
     @Test
     fun sheet_boundedFuture_oneLineFromStartToEnd_totalIsZero() {
         val request = request(
-            terms(RecurringPlan.BOUNDED, regular(startDate = HiPayDate(2026, 11, 15), endDate = HiPayDate(2027, 10, 15))),
+            terms(RecurringPlan.BOUNDED, regular(startDate = "2026-11-15", endDate = "2027-10-15")),
         )
         assertLines(request, "Abonnement Demo HiPay" to "9.99", "Abonnement Demo HiPay" to "0")
         assertSchedule(request.recurringItems.single(), NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 15), HiPayDate(2027, 10, 15))
@@ -200,11 +203,11 @@ class ApplePayRecurringRequestBuilderTest {
         )
         val (trialLine, regularLine) = request.recurringItems
         // The trial line carries the trial's own duration; the regular line starts when it ends.
-        assertSchedule(trialLine, NSCalendarUnitMonth, 1, today, HiPayDate(2026, 11, 20))
+        assertSchedule(trialLine, NSCalendarUnitMonth, 1, todayDay, HiPayDate(2026, 11, 20))
         assertSchedule(regularLine, NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 20), end = null)
         val recurring = assertNotNull(request.recurringPaymentRequest)
         val trial = assertNotNull(recurring.trialBilling)
-        assertSchedule(trial, NSCalendarUnitMonth, 1, today, HiPayDate(2026, 11, 20))
+        assertSchedule(trial, NSCalendarUnitMonth, 1, todayDay, HiPayDate(2026, 11, 20))
         assertSchedule(recurring.regularBilling, NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 20), end = null)
     }
 
@@ -218,7 +221,7 @@ class ApplePayRecurringRequestBuilderTest {
     fun sheet_trialInWeeks_trialLineInDays() {
         val trialBilling = TrialBilling("Trial", "0", RecurringInterval.WEEK, 2)
         val request = request(terms(RecurringPlan.TRIAL, trialBilling = trialBilling))
-        assertSchedule(request.recurringItems.first(), NSCalendarUnitDay, 14, today, HiPayDate(2026, 11, 3))
+        assertSchedule(request.recurringItems.first(), NSCalendarUnitDay, 14, todayDay, HiPayDate(2026, 11, 3))
         assertSchedule(request.regularItem, NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 3), end = null)
     }
 
@@ -304,7 +307,7 @@ class ApplePayRecurringRequestBuilderTest {
     @Test
     fun sheet_trialWithAnEndDate_regularLineRunsFromTheTrialEndToTheEndDate() {
         val trialBilling = TrialBilling("Abonnement Demo HiPay (trial)", "0", RecurringInterval.MONTH, 1)
-        val request = request(terms(RecurringPlan.TRIAL, regular(endDate = HiPayDate(2027, 11, 20)), trialBilling))
+        val request = request(terms(RecurringPlan.TRIAL, regular(endDate = "2027-11-20"), trialBilling))
         assertLines(
             request,
             "Abonnement Demo HiPay (trial)" to "0",
@@ -312,7 +315,7 @@ class ApplePayRecurringRequestBuilderTest {
             "Abonnement Demo HiPay" to "0",
         )
         val (trialLine, regularLine) = request.recurringItems
-        assertSchedule(trialLine, NSCalendarUnitMonth, 1, today, HiPayDate(2026, 11, 20))
+        assertSchedule(trialLine, NSCalendarUnitMonth, 1, todayDay, HiPayDate(2026, 11, 20))
         assertSchedule(regularLine, NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 20), HiPayDate(2027, 11, 20))
         assertSchedule(request.regularItem, NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 20), HiPayDate(2027, 11, 20))
     }
@@ -383,7 +386,7 @@ class ApplePayRecurringRequestBuilderTest {
         assertEquals("Apple Pay recurring: total must equal the order amount", e.message)
         // A deferred plan is due 0 today: an order for the regular amount does not match.
         assertFailsWith<HiPayException> {
-            val deferred = terms(RecurringPlan.DEFERRED, regular(startDate = HiPayDate(2026, 11, 15)))
+            val deferred = terms(RecurringPlan.DEFERRED, regular(startDate = "2026-11-15"))
             buildPaymentRequest(sheet(), resolveRecurringTerms(deferred, "EUR", today), true)
         }
     }
@@ -443,13 +446,21 @@ class ApplePayRecurringRequestBuilderTest {
         assertEquals("Apple Pay recurring: tokenNotificationURL must be a valid https URL", e.message)
     }
 
-    // Technical guard: with no date horizon, a year NSDate cannot represent fails by name, not with a crash.
+    // Technical guard: a year NSDate cannot represent fails by name, not with a crash. A date string
+    // cannot carry such a year, so the checked terms are built directly.
     @Test
     fun dateBeyondNSDate_failsNamingTheField() {
-        val far = terms(RecurringPlan.DEFERRED, regular(startDate = HiPayDate(1_000_000, 1, 1)))
-        val e = assertFailsWith<HiPayException> {
-            buildPaymentRequest(sheet(amount = "0.00"), resolveRecurringTerms(far, "EUR", today), true)
-        }
+        val deferred = terms(RecurringPlan.DEFERRED, regular(startDate = "2026-11-15"))
+        val checked = resolveRecurringTerms(deferred, "EUR", today)
+        val far = ResolvedRecurringTerms(
+            checked.plan, checked.currency, checked.paymentDescription, checked.trial,
+            ResolvedBilling(
+                checked.regular.label, checked.regular.amount, checked.regular.unit, checked.regular.count,
+                HiPayDate(1_000_000, 1, 1), null,
+            ),
+            checked.total, checked.managementURL, checked.tokenNotificationURL, checked.billingAgreement,
+        )
+        val e = assertFailsWith<HiPayException> { buildPaymentRequest(sheet(amount = "0.00"), far, true) }
         assertEquals(HiPayErrorCode.VALIDATION, e.code)
         assertEquals("Apple Pay recurring: regularBilling.startDate is beyond the dates the device can show", e.message)
     }

@@ -49,14 +49,8 @@ public fun applePaySheetRequest(
 ): ApplePaySheetRequest {
     config.ensureValid()
     requireAmountFormat(amount)
-    val currency = requireIsoCode(currencyCode, field = "currency", length = 3)
-    val country = requireIsoCode(countryCode, field = "country", length = 2)
-    if (resolvedNetworks.isEmpty()) {
-        throw HiPayException(
-            code = HiPayErrorCode.VALIDATION,
-            message = "Apple Pay: no card network is selectable for this payment",
-        )
-    }
+    val (currency, country) = requireSheetCodes(currencyCode, countryCode)
+    requireSelectableNetworks(resolvedNetworks)
     return ApplePaySheetRequest(
         merchantIdentifier = config.merchantIdentifier,
         merchantDisplayName = config.merchantDisplayName,
@@ -65,6 +59,20 @@ public fun applePaySheetRequest(
         currencyCode = currency,
         countryCode = country,
     )
+}
+
+/** The uppercased currency and country codes, or a failure naming the first malformed one. */
+internal fun requireSheetCodes(currencyCode: String, countryCode: String): Pair<String, String> =
+    requireIsoCode(currencyCode, field = "currency", length = 3) to requireIsoCode(countryCode, field = "country", length = 2)
+
+/** Fails when no network is left to select: Apple Pay is unavailable for this payment. */
+internal fun requireSelectableNetworks(networks: List<CardNetwork>) {
+    if (networks.isEmpty()) {
+        throw HiPayException(
+            code = HiPayErrorCode.VALIDATION,
+            message = "Apple Pay: no card network is selectable for this payment",
+        )
+    }
 }
 
 /** Returns the uppercased code, or fails naming the field — a blank or malformed code would

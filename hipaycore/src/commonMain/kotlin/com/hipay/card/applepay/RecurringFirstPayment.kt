@@ -4,28 +4,38 @@ package com.hipay.card.applepay
 import com.hipay.core.gateway.model.Transaction
 
 /**
- * What the merchant backend needs to charge the next instalments of a subscription: the reusable
- * token and the card it stands for, from the tokenization, and the first payment when the SDK placed it.
+ * What the merchant backend needs to charge the next instalments of an Apple Pay subscription: the
+ * reusable HiPay token and the card it stands for, and the first payment when the SDK placed it. Send
+ * it to your backend as is; [toString] leaves the token out, so the mandate can be printed safely.
  *
+ * @property token the reusable HiPay token the next instalments are charged with.
+ * @property brand the card brand, as the Secure Vault resolved it.
+ * @property domesticNetwork the domestic network of a co-badged card (`cb`, `bcmc`), when there is one.
  * @property paymentProduct the `payment_product` of the first payment, placed by the SDK or by the
  *   backend, and of every next instalment: the first payment's reference belongs to that network, and
  *   on a co-badged card the other network may refuse them.
+ * @property pan the masked card number.
  * @property transactionReference the first payment's reference; absent when the SDK placed no payment
  *   or when its response was lost.
  */
-internal class RecurringMandate(
-    val token: String,
-    val brand: String?,
-    val domesticNetwork: String?,
-    val paymentProduct: String,
-    val pan: String?,
-    val expiryMonth: String?,
-    val expiryYear: String?,
-    val transactionReference: String?,
+public class RecurringMandate internal constructor(
+    public val token: String,
+    public val brand: String?,
+    public val domesticNetwork: String?,
+    public val paymentProduct: String,
+    public val pan: String?,
+    public val expiryMonth: String?,
+    public val expiryYear: String?,
+    public val transactionReference: String?,
 ) {
-    fun withReference(reference: String?): RecurringMandate = RecurringMandate(
+    internal fun withReference(reference: String?): RecurringMandate = RecurringMandate(
         token, brand, domesticNetwork, paymentProduct, pan, expiryMonth, expiryYear, reference,
     )
+
+    // Never the token.
+    override fun toString(): String =
+        "RecurringMandate(brand=$brand, domesticNetwork=$domesticNetwork, paymentProduct=$paymentProduct, " +
+            "pan=$pan, expiryMonth=$expiryMonth, expiryYear=$expiryYear, transactionReference=$transactionReference)"
 }
 
 /** The outcome of a subscription's first payment, decided on the transaction state. */

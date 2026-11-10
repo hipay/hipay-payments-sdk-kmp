@@ -3,7 +3,10 @@ package com.hipay.card.applepay.cmp
 import com.hipay.card.applepay.ApplePayEligibilityResult
 import com.hipay.card.applepay.ApplePayOrder
 import com.hipay.card.applepay.ApplePayPaymentResult
+import com.hipay.card.applepay.ApplePaySubscriptionResult
+import com.hipay.card.applepay.ApplePaySubscriptionTokenResult
 import com.hipay.card.applepay.HiPayApplePayConfig
+import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayException
@@ -27,6 +30,47 @@ public expect suspend fun runHiPayApplePayPayment(
     order: ApplePayOrder,
     customerCountry: String? = null,
 ): ApplePayPaymentResult
+
+/**
+ * Enrols the customer in an Apple Pay subscription and places its first payment, a Sale, from a
+ * Compose-Multiplatform host: the sheet shows the subscription [terms], then the SDK gets a reusable
+ * token and places [order]. For `simple` plans and `bounded` plans starting now; [order] carries the
+ * total due today. Requires iOS 16: on iOS 15 it throws [HiPayException] « requires iOS 16 ».
+ *
+ * A thin delegation to the shared implementation, which checks everything before the sheet and resolves
+ * the availability itself. On Android this always throws [UnsupportedOperationException].
+ *
+ * @param referenceDate today's date as your backend states it, `YYYY-MM-DD`; never the device clock.
+ */
+@Throws(HiPayException::class, CancellationException::class)
+public expect suspend fun runApplePaySubscription(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    terms: RecurringTerms,
+    referenceDate: String,
+    customerCountry: String? = null,
+): ApplePaySubscriptionResult
+
+/**
+ * Enrols the customer in an Apple Pay subscription without a payment, from a Compose-Multiplatform
+ * host: the sheet shows the subscription [terms] and the total due today in [currency], and the result
+ * carries the mandate your backend places the first payment with. Any plan. Requires iOS 16: on iOS 15
+ * it throws [HiPayException] « requires iOS 16 ». On Android this always throws
+ * [UnsupportedOperationException].
+ *
+ * @param referenceDate today's date as your backend states it, `YYYY-MM-DD`; never the device clock.
+ */
+@Throws(HiPayException::class, CancellationException::class)
+public expect suspend fun runApplePaySubscriptionTokenOnly(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    terms: RecurringTerms,
+    referenceDate: String,
+    currency: String,
+    countryCode: String,
+    customerCountry: String? = null,
+): ApplePaySubscriptionTokenResult
 
 /**
  * Whether Apple Pay can be offered, and why — drives the button's visibility, and lets a host explain

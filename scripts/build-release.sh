@@ -2,7 +2,7 @@
 #
 # Builds the SPM REMOTE-release artifacts for the iOS distribution channel (story 9.1):
 #   1. the HiPayPayments XCFramework (reuses build-xcframework.sh),
-#      then checks the SDK stays launchable on iOS 15 (check-ios15-safe-linking.sh),
+#      then checks it and a CMP binary stay launchable on iOS 15 (check-ios15-safe-linking.sh),
 #   2. a SPM-compatible zip of it (ditto, --keepParent),
 #   3. its SwiftPM checksum (swift package compute-checksum),
 #   4. a generated remote Package.swift (binaryTarget(url:checksum:)) from the template.
@@ -68,12 +68,15 @@ echo "==> Building XCFramework (build-xcframework.sh)…"
 "$ROOT/scripts/build-xcframework.sh"
 
 # --- 1b. The SDK must stay launchable on iOS 15 ------------------------------
-# Checked on the debug framework, not the XCFramework: the release build drops the recurring builder
-# until a public entry point calls it, so there is nothing to inspect in the shipped binary yet. A
-# direct reference to an iOS 16 class there would fail every iOS 15 launch, and no simulator can show it.
+# Checked on every slice of the XCFramework just built, and on the CMP module's iOS test binary, which
+# links the SDK statically as a CMP app does. A direct reference to an iOS 16 class there would fail
+# every iOS 15 launch, and no simulator can show it.
 echo "==> Checking iOS 15 safe linking (check-ios15-safe-linking.sh)…"
-"$ROOT/gradlew" -p "$ROOT" :hipaycore:linkDebugFrameworkIosSimulatorArm64
-"$ROOT/scripts/check-ios15-safe-linking.sh"
+"$ROOT/gradlew" -p "$ROOT" :hipay-applepay-cmp:linkDebugTestIosSimulatorArm64
+XCF_SLICES=("$ROOT"/HiPay_Payments_SDK_iOS/HiPayPayments.xcframework/*/HiPayPayments.framework/HiPayPayments)
+[ -f "${XCF_SLICES[0]}" ] || { echo "ERROR: the XCFramework carries no framework slice" >&2; exit 1; }
+"$ROOT/scripts/check-ios15-safe-linking.sh" "${XCF_SLICES[@]}" \
+  "$ROOT/hipay-applepay-cmp/build/bin/iosSimulatorArm64/debugTest/test.kexe"
 
 mkdir -p "$OUT"
 rm -f "$OUT/$ASSET"

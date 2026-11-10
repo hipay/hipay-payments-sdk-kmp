@@ -5,25 +5,26 @@ import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
 
 /**
- * The subscription terms a wallet sheet shows, as the merchant describes them; no wallet-specific
- * type, so the same model serves every wallet. [resolveRecurringTerms] checks them against the
- * [plan] and computes only what follows from the merchant inputs: the trial end (the regular start
- * date) and the total due today.
+ * The subscription terms the Apple Pay sheet shows, as the merchant describes them. The SDK checks
+ * them against the [plan] before the sheet opens and computes only what follows from them: the trial
+ * end (the regular start date) and the total due today.
  *
  * Amounts are decimal strings with at most the currency's ISO 4217 decimals ("20.00" or "20" in EUR,
- * "1200" in JPY, "12.345" in TND). Dates are Gregorian calendar days, in the customer's time zone.
+ * "1200" in JPY, "12.345" in TND). Dates are `YYYY-MM-DD` strings, Gregorian calendar days in the
+ * customer's time zone. URLs are `https` strings.
  *
  * @property plan which of [regularBilling] start and end dates and [trialBilling] are expected.
+ * @property tokenNotificationURL where Apple notifies the merchant of changes to the token; mandatory.
  * @property billingAgreement optional; empty means absent.
  */
-internal class RecurringTerms(
-    val plan: RecurringPlan,
-    val paymentDescription: String,
-    val regularBilling: RecurringBilling,
-    val trialBilling: TrialBilling?,
-    val managementURL: String,
-    val tokenNotificationURL: String,
-    val billingAgreement: String?,
+public class RecurringTerms(
+    public val plan: RecurringPlan,
+    public val paymentDescription: String,
+    public val regularBilling: RecurringBilling,
+    public val trialBilling: TrialBilling?,
+    public val managementURL: String,
+    public val tokenNotificationURL: String,
+    public val billingAgreement: String? = null,
 )
 
 /**
@@ -33,30 +34,34 @@ internal class RecurringTerms(
  * - [BOUNDED]: an end, an optional start after today, no trial; total = the regular amount, 0 with a start.
  * - [TRIAL]: a trial, no start (the SDK computes it), an optional end; total = the trial amount.
  */
-internal enum class RecurringPlan { SIMPLE, TRIAL, DEFERRED, BOUNDED }
+public enum class RecurringPlan { SIMPLE, TRIAL, DEFERRED, BOUNDED }
 
-/** The recurring instalment, [amount] per interval. [startDate] is the first payment, [endDate] the last. */
-internal class RecurringBilling(
-    val label: String,
-    val amount: String,
-    val interval: RecurringInterval,
-    val intervalCount: Int,
-    val startDate: HiPayDate?,
-    val endDate: HiPayDate?,
+/**
+ * The recurring instalment, [amount] per [intervalCount] [interval]s. [startDate] is the first payment,
+ * [endDate] the last, both `YYYY-MM-DD` when the plan takes them.
+ */
+public class RecurringBilling(
+    public val label: String,
+    public val amount: String,
+    public val interval: RecurringInterval,
+    public val intervalCount: Int,
+    public val startDate: String? = null,
+    public val endDate: String? = null,
 )
 
 /**
  * A trial from today for [intervalCount] [interval]s, free ("0") or paid; [amount] covers the whole
  * trial, once. The regular billing starts when it ends.
  */
-internal class TrialBilling(
-    val label: String,
-    val amount: String,
-    val interval: RecurringInterval,
-    val intervalCount: Int,
+public class TrialBilling(
+    public val label: String,
+    public val amount: String,
+    public val interval: RecurringInterval,
+    public val intervalCount: Int,
 )
 
-internal enum class RecurringInterval { DAY, WEEK, MONTH, YEAR }
+/** The billing interval unit. */
+public enum class RecurringInterval { DAY, WEEK, MONTH, YEAR }
 
 /** A Gregorian calendar day, without time or time zone. */
 internal class HiPayDate(
@@ -98,17 +103,19 @@ internal class ResolvedRecurringTerms(
 )
 
 /**
- * Checks [terms] against [currency] and [today] (the customer's local date), so the sheet can never
- * open on a value the wallet rejects or a term the plan does not allow. Checks run in declaration
- * order, except the regular end date, checked once the trial has fixed the start; the reported
- * parameter is therefore deterministic. Messages name the parameter, never its value.
+ * Checks [terms] against [currency] and [referenceDate] (today's date as the merchant backend states
+ * it, never the device clock), so the sheet can never open on a value the wallet rejects or a term the
+ * plan does not allow. Checks run in declaration order, except the regular end date, checked once the
+ * trial has fixed the start; the reported parameter is therefore deterministic. Messages name the
+ * parameter, never its value.
  */
 @Throws(HiPayException::class)
 internal fun resolveRecurringTerms(
     terms: RecurringTerms,
     currency: String,
-    today: HiPayDate,
+    referenceDate: String,
 ): ResolvedRecurringTerms {
+    val today = requireDate(referenceDate, "referenceDate")
     val plan = terms.plan
     val exponent = minorUnitExponent(currency)
     requireText(terms.paymentDescription, "paymentDescription")
@@ -119,9 +126,10 @@ internal fun resolveRecurringTerms(
     if (regularAmount.minorUnits == 0L) fail("regularBilling.amount", "must be greater than zero")
     requireIntervalCount(regular.intervalCount, "regularBilling.intervalCount")
     requireExpected(regular.startDate, "regularBilling.startDate", plan == RecurringPlan.DEFERRED, plan.allowsStartDate)
-    regular.startDate?.let {
-        requireDate(it, "regularBilling.startDate")
-        if (it <= today) fail("regularBilling.startDate", "must be after today")
+    val regularStart = regular.startDate?.let {
+        val start = requireDate(it, "regularBilling.startDate")
+        if (start <= today) fail("regularBilling.startDate", "must be after today")
+        start
     }
     requireExpected(regular.endDate, "regularBilling.endDate", plan == RecurringPlan.BOUNDED, plan.allowsEndDate)
 
@@ -136,15 +144,16 @@ internal fun resolveRecurringTerms(
     }
 
     // The trial fixes the regular start; the last payment is at least one interval after the first.
-    val startDate = trial?.endDate ?: regular.startDate
-    regular.endDate?.let { end ->
+    val startDate = trial?.endDate ?: regularStart
+    val regularEnd = regular.endDate?.let {
         val earliest = (startDate ?: today).plus(regular.interval, regular.intervalCount)
         val reference = if (startDate == null) "today" else "regularBilling.startDate"
-        requireDate(end, "regularBilling.endDate")
+        val end = requireDate(it, "regularBilling.endDate")
         // No representable earliest date means no end date can be one interval after the start.
         if (earliest == null || end < earliest) {
             fail("regularBilling.endDate", "must be at least one interval after $reference")
         }
+        end
     }
 
     requireHttpsUrl(terms.managementURL, "managementURL")
@@ -164,7 +173,7 @@ internal fun resolveRecurringTerms(
         currency = currency.uppercase(),
         paymentDescription = terms.paymentDescription,
         trial = trial,
-        regular = ResolvedBilling(regular.label, regularAmount, unit, count, startDate, regular.endDate),
+        regular = ResolvedBilling(regular.label, regularAmount, unit, count, startDate, regularEnd),
         total = ResolvedAmount(total, exponent),
         managementURL = terms.managementURL,
         tokenNotificationURL = terms.tokenNotificationURL,
@@ -223,6 +232,7 @@ private val THREE_DECIMAL_CURRENCIES = setOf("BHD", "IQD", "JOD", "KWD", "LYD", 
 private val FOUR_DECIMAL_CURRENCIES = setOf("CLF", "UYW")
 
 private const val MAX_AGREEMENT_LENGTH = 500
+private const val ISO_DATE_LENGTH = 10
 private const val DAYS_PER_WEEK = 7
 private const val MAX_INTERVAL_COUNT = Int.MAX_VALUE / DAYS_PER_WEEK
 
@@ -267,8 +277,20 @@ private fun requireText(value: String, parameter: String, maxLength: Int? = null
     if (maxLength != null && value.length > maxLength) fail(parameter, "must be at most $maxLength characters")
 }
 
-private fun requireDate(date: HiPayDate, parameter: String) {
+// `YYYY-MM-DD` with ASCII digits, then a day that exists in the Gregorian calendar.
+private fun requireDate(value: String, parameter: String): HiPayDate {
+    val wellFormed = value.length == ISO_DATE_LENGTH && value[4] == '-' && value[7] == '-' &&
+        value.withIndex().all { (i, c) -> i == 4 || i == 7 || c in '0'..'9' }
+    if (!wellFormed) fail(parameter, "must be a YYYY-MM-DD date")
+    val date = HiPayDate(value.substring(0, 4).toInt(), value.substring(5, 7).toInt(), value.substring(8, 10).toInt())
     if (!date.isValid()) fail(parameter, "must be a valid calendar date")
+    return date
+}
+
+/** The amount in its currency's decimals, as the sheet shows it: "0.00" and "9.99" in EUR, "1200" in JPY. */
+internal fun ResolvedAmount.toDecimalString(): String {
+    val digits = minorUnits.toString().padStart(exponent + 1, '0')
+    return if (exponent == 0) digits else digits.dropLast(exponent) + "." + digits.takeLast(exponent)
 }
 
 internal fun HiPayDate.isValid(): Boolean = month in 1..12 && day in 1..daysInMonth(year, month)

@@ -106,10 +106,10 @@ public class WalletCoordinator internal constructor(
     )
 
     /**
-     * The first step of an immediate subscription's enrolment: checks the plan (`simple`, or `bounded`
-     * starting now: their total is the regular amount) and that the order is for the amount the sheet
-     * showed, then gets the reusable token. Returns the mandate as known before the order, without a
-     * transaction reference, so the caller holds it whatever happens to the order.
+     * The first step of an immediate subscription's enrolment: [requireImmediateSale] again, as a
+     * second lock behind the check before the sheet, then the reusable token. Returns the mandate as
+     * known before the order, without a transaction reference, so the caller holds it whatever happens
+     * to the order.
      */
     @Throws(HiPayException::class, CancellationException::class)
     internal suspend fun prepareFirstRecurring(
@@ -118,21 +118,7 @@ public class WalletCoordinator internal constructor(
         order: ApplePayOrder,
         terms: ResolvedRecurringTerms,
     ): RecurringMandate {
-        val immediate = terms.plan == RecurringPlan.SIMPLE ||
-            (terms.plan == RecurringPlan.BOUNDED && terms.regular.startDate == null)
-        if (!immediate) {
-            throw HiPayException(
-                code = HiPayErrorCode.VALIDATION,
-                message = "Apple Pay recurring: a ${terms.plan.name.lowercase()} plan is not an immediate plan; " +
-                    "no first payment is placed",
-            )
-        }
-        if (!orderAmountMatches(order.amount, terms.total)) {
-            throw HiPayException(
-                code = HiPayErrorCode.VALIDATION,
-                message = "Apple Pay recurring: total must equal the order amount",
-            )
-        }
+        requireImmediateSale(terms, order.amount)
         return recurringMandate(paymentData, applePayConfig)
     }
 
@@ -162,7 +148,8 @@ public class WalletCoordinator internal constructor(
     /**
      * Places the first payment for a [mandate] from [prepareFirstRecurring]: a Sale built as [pay]
      * builds its order, plus `recurring_payment=1`, on the same account. The outcome is decided on the
-     * transaction state; a lost order response is pending, since the customer may have been charged.
+     * transaction state; a lost, 5xx or unreadable order response is pending, since the customer may
+     * have been charged. A 4xx refusal (`API`, `CLIENT`) is thrown.
      * A deadline is not handled here: the caller that owns it maps it to pending, with the order id and
      * the mandate it already holds.
      */
@@ -195,8 +182,8 @@ public class WalletCoordinator internal constructor(
         val transaction = try {
             GatewayClient(effectiveConfig(applePayConfig), engine).requestNewOrder(orderRequest, order.signature)
         } catch (e: HiPayException) {
-            // No answer: the Sale may have gone through, so the backend reconciles on the order id.
-            if (e.code != HiPayErrorCode.NETWORK) throw e
+            // Only a 4xx refusal proves no Sale; no answer, a 5xx or an unreadable one may hide one.
+            if (e.code != HiPayErrorCode.NETWORK && e.code != HiPayErrorCode.SERVER) throw e
             return RecurringFirstPaymentResult.Pending(order.orderId, transaction = null, mandate = mandate)
         }
         val withReference = mandate.withReference(transaction.transactionReference)
@@ -231,6 +218,44 @@ public class WalletCoordinator internal constructor(
             ?.let { HiPayConfig(it, config.password, config.environment, config.settings) }
             ?: config
 }
+
+/**
+ * Whether the SDK may place the first payment of [terms] for [orderAmount], checked before the sheet
+ * opens: an immediate plan (`simple`, or `bounded` starting now: their total is the regular amount), a
+ * currency the 2-decimal order amount can carry, and an order for the amount the sheet shows.
+ */
+@Throws(HiPayException::class, CancellationException::class)
+internal fun requireImmediateSale(terms: ResolvedRecurringTerms, orderAmount: String) {
+    val immediate = terms.plan == RecurringPlan.SIMPLE ||
+        (terms.plan == RecurringPlan.BOUNDED && terms.regular.startDate == null)
+    if (!immediate) {
+        throw HiPayException(
+            code = HiPayErrorCode.VALIDATION,
+            message = "Apple Pay recurring: a ${terms.plan.name.lowercase()} plan is not an immediate plan; " +
+                "no first payment is placed",
+        )
+    }
+    requireSaleCurrency(terms.total.exponent)
+    if (!orderAmountMatches(orderAmount, terms.total)) {
+        throw HiPayException(
+            code = HiPayErrorCode.VALIDATION,
+            message = "Apple Pay recurring: order.amount must equal the total due today",
+        )
+    }
+}
+
+/** The order amount has 2 decimals, so a currency with 3 cannot be charged by the SDK. */
+@Throws(HiPayException::class, CancellationException::class)
+internal fun requireSaleCurrency(exponent: Int) {
+    if (exponent == THREE_DECIMALS) {
+        throw HiPayException(
+            code = HiPayErrorCode.VALIDATION,
+            message = "Apple Pay recurring: currency with 3 decimals is not supported for a payment placed by the SDK",
+        )
+    }
+}
+
+private const val THREE_DECIMALS = 3
 
 /**
  * The `payment_product` for a wallet order, derived from the token's **resolved brand**: prefer a
