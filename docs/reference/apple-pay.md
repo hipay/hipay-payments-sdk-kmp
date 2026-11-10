@@ -1,8 +1,6 @@
 # Apple Pay
 
-Accept Apple Pay in your iOS app, natively in Swift or from Compose Multiplatform. This page assumes
-your Merchant IDs, certificate and HiPay account are ready: see
-[Apple Pay - App](../guide/apple-pay-app.md).
+Accept Apple Pay in your iOS app, natively in Swift or from Compose Multiplatform. This page assumes your Merchant IDs, certificate and HiPay account are ready: see [Apple Pay - App](../guide/apple-pay-app.md).
 
 ## Configure the SDK
 
@@ -31,15 +29,11 @@ your Merchant IDs, certificate and HiPay account are ready: see
     )
     ```
 
-`privateKeyPassword` is the password you chose when exporting the `.p12`. It is not a HiPay credential
-and is unrelated to your account passphrase.
+`privateKeyPassword` is the password you chose when exporting the `.p12`. It is not a HiPay credential and is unrelated to your account passphrase.
 
-Ship the staging Merchant ID in your staging build and the production one in production: a mismatch
-only shows at payment time.
+Ship the staging Merchant ID in your staging build and the production one in production: a mismatch only shows at payment time.
 
-The entitlement `com.apple.developer.in-app-payments` is a list, so one build can be entitled to
-several Merchant IDs and choose one at runtime, among those it was signed for. PassKit refuses any
-identifier missing from the entitlement, which is fixed at build time.
+The entitlement `com.apple.developer.in-app-payments` is a list, so one build can be entitled to several Merchant IDs and choose one at runtime, among those it was signed for. PassKit refuses any identifier missing from the entitlement, which is fixed at build time.
 
 ## Show the button
 
@@ -62,13 +56,9 @@ identifier missing from the entitlement, which is fixed at build time.
     )
     ```
 
-`isAvailable` is required and has no default. Start it at `false` and set it from the availability
-check below. The SDK cannot pick a safe default: `canMakePayments()` is `true` on any
-Apple Pay-capable device, even with no card in the Wallet, so the button would show and the payment
-would fail.
+`isAvailable` is required and has no default. Start it at `false` and set it from the availability check below. The SDK cannot pick a safe default: `canMakePayments()` is `true` on any Apple Pay-capable device, even with no card in the Wallet, so the button would show and the payment would fail.
 
-Availability needs three conditions: the device can pay, your HiPay account is contracted for a
-network Apple Pay can route, and your optional restriction leaves at least one of them. Ask the SDK:
+Availability needs three conditions: the device can pay, your HiPay account is contracted for a network Apple Pay can route, and your optional restriction leaves at least one of them. Ask the SDK:
 
 === "Swift"
 
@@ -90,31 +80,44 @@ network Apple Pay can route, and your optional restriction leaves at least one o
     if (eligibility.state == ApplePayEligibilityState.AVAILABLE) { /* show the button */ }
     ```
 
-When Apple Pay is unavailable, the result also gives a **reason**. Log it or show it to your support
-team: a button that does not appear is otherwise hard to diagnose.
+When Apple Pay is unavailable, the result also gives a **reason**. Log it or show it to your support team: a button that does not appear is otherwise hard to diagnose.
 
 Read the reason together with the network list. `DEVICE_NO_USABLE_CARD` covers two causes:
 
-| Networks | Meaning |
-|---|---|
-| Empty | The device cannot pay: `canMakePayments()` is false. Unrelated to cards or to your account. |
-| Not empty | Your account routes only these networks, and the Wallet holds no card on any of them. |
+<table>
+  <colgroup>
+    <col width="317" />
+    <col width="415" />
+  </colgroup>
+  <thead>
+    <tr>
+      <th>Networks</th>
+      <th>Meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Empty</td>
+      <td>The device cannot pay: <code>canMakePayments()</code> is false. Unrelated to cards or to your account.</td>
+    </tr>
+    <tr>
+      <td>Not empty</td>
+      <td>Your account routes only these networks, and the Wallet holds no card on any of them.</td>
+    </tr>
+  </tbody>
+</table>
 
-For example, a Wallet with Visa and Mastercard test cards is unavailable if your account routes only
-CB. Amex is never routable through Apple Pay at HiPay, whatever your account.
+For example, a Wallet with Visa and Mastercard test cards is unavailable if your account routes only CB. Amex is never routable through Apple Pay at HiPay, whatever your account.
 
-An error thrown by the check is a different case: the check itself failed, for example because of
-wrong credentials or an unreachable gateway. Do not treat it as "unavailable", or a configuration
-error looks like a device without a card.
+An error thrown by the check is a different case: the check itself failed, for example because of wrong credentials or an unreachable gateway. Do not treat it as "unavailable", or a configuration error looks like a device without a card.
 
 ## Pay
 
-The SDK presents the Apple Pay sheet. One call presents it, tokenizes the authorized payment, creates
-the order, handles any authentication step and returns the outcome. You do not use PassKit directly.
+The SDK presents the Apple Pay sheet. One call presents it, tokenizes the authorized payment, creates the order, handles any authentication step and returns the outcome. You do not use PassKit directly.
 
 === "Swift"
 
-    ```swift
+    ```swift { .expandable }
     let outcome = try await HiPayApplePayPayment.pay(
         configuration: hipayConfiguration,
         applePay: applePay,
@@ -155,20 +158,14 @@ the order, handles any authentication step and returns the outcome. You do not u
     )
     ```
 
-    On Android, `runHiPayApplePayPayment` throws `UnsupportedOperationException`: check
-    `hiPayApplePaySupported()` first.
+    On Android, `runHiPayApplePayPayment` throws `UnsupportedOperationException`: check `hiPayApplePaySupported()` first.
 
-Sign the order as you sign a card order: `signature` is computed by your backend, the SDK never
-computes one, and your passphrase never reaches the app. If your account requires signed orders, an
-unsigned Apple Pay order is refused like an unsigned card order.
+Sign the order as you sign a card order: `signature` is computed by your backend, the SDK never computes one, and your passphrase never reaches the app. If your account requires signed orders, an unsigned Apple Pay order is refused like an unsigned card order.
 
-`cancelled` is the customer's normal way out, not an error. Only invalid input and an unreachable
-gateway throw. A second call while a payment is in progress fails immediately without presenting a
-second sheet, so a double tap cannot create two orders.
+`cancelled` is the customer's normal way out, not an error. Only invalid input and an unreachable gateway throw. A second call while a payment is in progress fails immediately without presenting a second sheet, so a double tap cannot create two orders.
 
 !!! warning "The order is never retried"
-    The SDK submits the order once. If the outcome cannot be determined, it says so instead of
-    resubmitting, since a retry could authorize the payment twice. Reconcile on the same `orderId`.
+    The SDK submits the order once. If the outcome cannot be determined, it says so instead of resubmitting, since a retry could authorize the payment twice. Reconcile on the same `orderId`.
 
 ## Optional gateway parameters
 
@@ -190,8 +187,7 @@ An Apple Pay payment ends in an ordinary order, so it takes the same options as 
     )
     ```
 
-    A rejected value makes `HiPayApplePayPayment.pay(...)` throw `HiPayError.validation` before the
-    sheet is presented, so the customer never sees a sheet for an order that cannot be created.
+    A rejected value makes `HiPayApplePayPayment.pay(...)` throw `HiPayError.validation` before the sheet is presented, so the customer never sees a sheet for an order that cannot be created.
 
 === "Compose Multiplatform"
 
@@ -206,30 +202,35 @@ An Apple Pay payment ends in an ordinary order, so it takes the same options as 
     val order = ApplePayOrder(/* … */).withOptions(options)
     ```
 
-The rules are those of the card payment, including that `notifyUrl` is not covered by the order
-signature: see "Optional gateway parameters" on the integration page of your platform.
+The rules are those of the card payment, including that `notifyUrl` is not covered by the order signature: see "Optional gateway parameters" on the integration page of your platform.
 
 ## Privacy
 
-No card data reaches your app: Apple hands over a payload encrypted for the certificate installed at
-HiPay. Apple exempts payment information entered outside your app when you never have access to it,
-so an integration with Apple Pay only declares no payment information. The exemption does not cover
-the card field.
+No card data reaches your app: Apple hands over a payload encrypted for the certificate installed at HiPay. Apple exempts payment information entered outside your app when you never have access to it, so an integration with Apple Pay only declares no payment information. The exemption does not cover the card field.
 
-The SDK still reports the payment journey to HiPay, with your order id, the HiPay transaction
-reference and the amount, and this has to be declared. See
-[Privacy and store declarations](privacy.md).
+The SDK still reports the payment journey to HiPay, with your order id, the HiPay transaction reference and the amount, and this has to be declared. See [Privacy and store declarations](privacy.md).
 
 ## Troubleshooting
 
-| Symptom | Cause |
-|---|---|
-| The sheet never opens | Apple Pay capability missing, or provisioning profiles not regenerated after enabling it |
-| The button never appears | Apple Pay is unavailable: read the reason and the network list, see [Show the button](#show-the-button) |
-| Unavailable with a Wallet full of cards | Your account routes only networks you hold no card for, often CB only. Amex never counts |
-| Unavailable on the Simulator | `canMakePayments()` is false until a test card is added in *Settings*, *Wallet* |
-| `merchantIdentifier` rejected when the sheet opens | It is not in the app's entitlement, or the profile was not regenerated |
-| Payment fails at tokenization | Wrong `.p12` password, or the certificate is not installed on your HiPay account |
-| Works in staging, fails in production | Production Merchant ID and certificate not created, or the staging one shipped |
+??? question "The sheet never opens"
+    Apple Pay capability missing, or provisioning profiles not regenerated after enabling it.
+
+??? question "The button never appears"
+    Apple Pay is unavailable: read the reason and the network list, see [Show the button](#show-the-button).
+
+??? question "Unavailable with a Wallet full of cards"
+    Your account routes only networks you hold no card for, often CB only. Amex never counts.
+
+??? question "Unavailable on the Simulator"
+    `canMakePayments()` is false until a test card is added in _Settings_, _Wallet_.
+
+??? question "merchantIdentifier rejected when the sheet opens"
+    It is not in the app's entitlement, or the profile was not regenerated.
+
+??? question "Payment fails at tokenization"
+    Wrong `.p12` password, or the certificate is not installed on your HiPay account.
+
+??? question "Works in staging, fails in production"
+    Production Merchant ID and certificate not created, or the staging one shipped.
 
 Setup steps are in [Apple Pay - App](../guide/apple-pay-app.md).

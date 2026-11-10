@@ -1,7 +1,6 @@
 # iOS integration
 
-This page shows how to render the card component, run a payment and handle 3DS, saved cards and
-interrupted payments on iOS.
+This page shows how to render the card component, run a payment and handle 3DS, saved cards and interrupted payments on iOS.
 
 ## Use the component
 

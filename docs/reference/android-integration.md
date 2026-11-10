@@ -1,7 +1,6 @@
 # Android integration
 
-This page shows how to render the card component, run a payment and handle 3DS, saved cards and
-interrupted payments on Android.
+This page shows how to render the card component, run a payment and handle 3DS, saved cards and interrupted payments on Android.
 
 ## Use the component
 

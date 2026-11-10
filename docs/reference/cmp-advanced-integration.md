@@ -1,7 +1,6 @@
 # Compose Multiplatform advanced integration
 
-This page covers the headless core, transaction lookup and manual 3DS confirmation from shared
-Kotlin code.
+This page covers the headless core, transaction lookup and manual 3DS confirmation from shared Kotlin code.
 
 ## Headless core
 

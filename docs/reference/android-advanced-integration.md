@@ -1,7 +1,6 @@
 # Android advanced integration
 
-This page covers the headless core, transaction lookup and manual 3DS confirmation, for integrations
-that do not use the turnkey card component flow.
+This page covers the headless core, transaction lookup and manual 3DS confirmation, for integrations that do not use the turnkey card component flow.
 
 ## Headless core
 

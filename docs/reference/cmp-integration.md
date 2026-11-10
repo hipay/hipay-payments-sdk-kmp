@@ -1,14 +1,13 @@
 # Compose Multiplatform integration
 
-This page shows how to render the shared card component, run a payment and handle 3DS, saved cards
-and interrupted payments from `commonMain`.
+This page shows how to render the shared card component, run a payment and handle 3DS, saved cards and interrupted payments from `commonMain`.
 
 ## Use the component
 
 Render one `@Composable` from `commonMain`; it runs on Android and iOS. The card token stays inside
 the controller (PCI). Your app owns the Pay button and calls `pay(...)`.
 
-```kotlin
+```kotlin { .expandable }
 // commonMain: shared screen (renders on Android + iOS)
 import androidx.compose.runtime.*
 import com.hipay.card.cmp.HiPayCardController
@@ -235,7 +234,7 @@ A payment can be interrupted in ways a callback cannot survive: the OS suspends 
 challenge and drops the connection, or the process is killed. The SDK records each payment it
 starts, keyed on **your own order id**, so you can recover it afterwards.
 
-```kotlin
+```kotlin { .expandable }
 @Composable
 fun RecoveryScreen(config: HiPayConfig) {
     // A composable rather than a plain factory: Android needs a platform context, and Compose is

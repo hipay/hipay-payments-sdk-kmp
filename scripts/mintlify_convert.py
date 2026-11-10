@@ -15,7 +15,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 DOCS = REPO / "docs"
 CALLOUTS = {"note": "Note", "warning": "Warning", "danger": "Warning", "tip": "Tip", "info": "Info"}
-KNOWN_TAGS = {"Note", "Warning", "Tip", "Info", "Tabs", "Tab", "CodeGroup", "Steps", "Step", "Card", "CardGroup"}
+KNOWN_TAGS = {"Note", "Warning", "Tip", "Info", "Tabs", "Tab", "CodeGroup", "Steps", "Step", "Card", "CardGroup",
+              "AccordionGroup", "Accordion",
+              "table", "colgroup", "col", "thead", "tbody", "tr", "th", "td", "code"}
 GITHUB = "https://github.com/hipay/hipay-payments-sdk-kmp"
 
 
@@ -88,8 +90,13 @@ def indented_block(lines, i):
     return block, i
 
 
+def indent(text, n):
+    return "\n".join((" " * n + l) if l.strip() else "" for l in text.split("\n"))
+
+
 def convert_blocks(text):
-    """Admonitions -> callouts, content tabs -> CodeGroup or Tabs. Outside code fences only."""
+    """Admonitions -> callouts, collapsibles -> accordions, content tabs -> CodeGroup or Tabs, marked
+    step lists -> Steps. Outside code fences only."""
     lines, out, i, fence = text.split("\n"), [], 0, False
     while i < len(lines):
         ln = lines[i]
@@ -104,6 +111,34 @@ def convert_blocks(text):
             title = f"**{m.group(2)}**\n\n" if m.group(2) else ""
             out += [f"<{kind}>", title + inner, f"</{kind}>"]
             continue
+        if not fence and re.match(r'^\?\?\? \w+ "(.*)"\s*$', ln):
+            out.append("<AccordionGroup>")
+            first = True
+            while i < len(lines) and (m := re.match(r'^\?\?\? \w+ "(.*)"\s*$', lines[i])):
+                block, i = indented_block(lines, i + 1)
+                if not first:
+                    out.append("")
+                first = False
+                out += [f'  <Accordion title="{m.group(1)}">', indent(dedent4(block).strip("\n"), 4), "  </Accordion>"]
+                j = i
+                while j < len(lines) and not lines[j].strip():
+                    j += 1
+                if j < len(lines) and lines[j].startswith("??? "):
+                    i = j
+            out.append("</AccordionGroup>")
+            continue
+        if not fence and ln.strip() == "<!-- mintlify:steps -->":
+            end = lines.index("<!-- /mintlify:steps -->", i)
+            steps = re.split(r"(?m)^### ", "\n".join(lines[i + 1:end]))
+            if steps[0].strip():
+                fail("text between the steps marker and the first ### step")
+            out.append("<Steps>")
+            for step in steps[1:]:
+                title, _, body = step.partition("\n")
+                out += [f'  <Step title="{title.strip()}">', indent(body.strip("\n"), 4), "  </Step>"]
+            out.append("</Steps>")
+            i = end + 1
+            continue
         if not fence and re.match(r'^=== "(.*)"\s*$', ln):
             tabs = []
             while i < len(lines) and (m := re.match(r'^=== "(.*)"\s*$', lines[i])):
@@ -114,20 +149,38 @@ def convert_blocks(text):
                     j += 1
                 if j < len(lines) and lines[j].startswith("=== "):
                     i = j
-            code_only = all(re.fullmatch(r"```\w*\n.*?\n```", body, re.S) for _, body in tabs)
+            code_only = all(re.fullmatch(r"```[^\n]*\n.*?\n```", body, re.S) for _, body in tabs)
             if code_only:
-                out.append("<CodeGroup>")
+                out += ["<CodeGroup>", ""]
                 for label, body in tabs:
-                    out.append(re.sub(r"^```(\w*)", lambda f: f"```{f.group(1)} {label}", body, count=1))
+                    out += [re.sub(r"^```(\w*)", lambda f: f"```{f.group(1)} {label}", body, count=1), ""]
                 out.append("</CodeGroup>")
             else:
                 out.append("<Tabs>")
                 for label, body in tabs:
-                    out += [f'<Tab title="{label}">', body, "</Tab>"]
+                    out += [f'  <Tab title="{label}">', indent(body, 4), "  </Tab>"]
                 out.append("</Tabs>")
             continue
         out.append(ln)
         i += 1
+    return "\n".join(out)
+
+
+def decorate_fences(text):
+    """The docs code style: every code block wraps its lines; `{ .expandable }` becomes collapsible."""
+    out, fence = [], False
+    for ln in text.split("\n"):
+        m = re.match(r"^(\s*)```(.*)$", ln)
+        if m and not fence:
+            fence = True
+            info = m.group(2).strip()
+            if info and not info.startswith("mermaid"):
+                expandable = "{ .expandable }" in info
+                words = info.replace("{ .expandable }", "").split()
+                ln = m.group(1) + "```" + " ".join(words + (["expandable"] if expandable else []) + ["lines", "wrap"])
+        elif m:
+            fence = False
+        out.append(ln)
     return "\n".join(out)
 
 
@@ -182,21 +235,21 @@ def rewrite_links(text, source, m, published):
 
 def convert(source, m, published, version, sidebar):
     text = expand_snippets((DOCS / source).read_text())
-    title, desc, body = split_front(text, source)
+    title, _, body = split_front(text, source)
     body = convert_blocks(body)
     body = rewrite_links(body, source, m, published)
-    body = escape_prose(body)
+    body = decorate_fences(escape_prose(body)).strip()
     front = [f'title: "{title}"']
     if sidebar and sidebar != title:
         front.append(f'sidebarTitle: "{sidebar}"')
-    if desc:
-        front.append('description: "%s"' % desc.replace('"', '\\"'))
     header = f"{{/* Generated from {GITHUB} docs/{source}, SDK {version}. Edit the source, not this page. */}}"
-    banner = ""
     if source.startswith("reference/"):
+        # The page's introduction first, then the version notice, as on the other reference pages.
+        intro, rest = (body.split("\n\n", 1) + [""])[:2] if not body.startswith(("#", "<")) else ("", body)
         banner = (f"<Info>\nDocuments SDK {version}. Other versions, the changelog and the upgrade notes are on "
-                  f"the [versioned documentation]({m['versionedSite']}).\n</Info>\n\n")
-    return "---\n" + "\n".join(front) + "\n---\n\n" + header + "\n\n" + banner + body.strip() + "\n"
+                  f"the [versioned documentation]({m['versionedSite']}).\n</Info>")
+        body = "\n\n".join(p for p in (intro, banner, rest) if p)
+    return "---\n" + "\n".join(front) + "\n---\n\n" + header + "\n\n" + body.strip() + "\n"
 
 
 # ---------------------------------------------------------------- docs.json
@@ -228,9 +281,13 @@ def patch_nav(docs_json, m):
     for node, entries in placed.values():
         ourpages = [slug(m, g["source"]) for g in entries]
         drop = set(ourpages) | {r for g in entries for r in g.get("replaces", [])}
-        pos = next((k for k, p in enumerate(node["pages"]) if p in drop), len(node["pages"]))
-        rest = [p for p in node["pages"] if p not in drop]
-        before = [p for p in node["pages"][:pos] if p not in drop]
+
+        def dropped(p):  # a page of ours, or a page or group the map says ours replaces
+            return (p if isinstance(p, str) else p.get("group")) in drop
+
+        pos = next((k for k, p in enumerate(node["pages"]) if dropped(p)), len(node["pages"]))
+        rest = [p for p in node["pages"] if not dropped(p)]
+        before = [p for p in node["pages"][:pos] if not dropped(p)]
         node["pages"] = before + ourpages + rest[len(before):]
 
     def build(items):
@@ -305,6 +362,7 @@ def main():
                 titles(it["pages"], it["group"])
 
     titles(m["reference"]["pages"])
+    guide_sidebar = {g["source"]: g.get("sidebarTitle") for g in m["guide"]}
 
     out_root = target / m["folder"]
     written = set()
@@ -312,6 +370,7 @@ def main():
         group = sidebar.get(source)
         title = split_front(expand_snippets((DOCS / source).read_text()), source)[0]
         side = title[len(group) + 1:].capitalize() if group and title.startswith(group + " ") else None
+        side = guide_sidebar.get(source) or side
         dest = out_root / (source[:-3] + ".mdx")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(convert(source, m, published, version, side))

@@ -21,14 +21,14 @@ path is logged. What does leave the device, and what you declare when you publis
 
 ## Before you start
 
-| You need | Where |
-|---|---|
-| A HiPay test account and a production account | Your account manager or [support@hipay.com](mailto:support@hipay.com) |
-| Public API credentials, used by the app | HiPay Console, *Integration*, for each account |
-| A backend that computes the signature of each order | Your server, with the secret passphrase of your account |
-| A notification URL that receives the final status of each payment | HiPay Console, *Integration*, see [server-to-server notifications](https://docs.hipay.com/webhooks) |
-| A URL scheme for your app, to return from a 3DS challenge | Your app configuration, see the 3DS section of your platform |
-| For Apple Pay: an Apple Developer account and a certificate | [Apple Pay - App](apple-pay-app.md) |
+Before you integrate the SDK, make sure you have the following accounts, credentials and configuration in place:
+
+- **A HiPay test account and a production account**: to get them, contact your account manager or write to [support@hipay.com](mailto:support@hipay.com).
+- **Public API credentials, used by the app**: you find them in the HiPay Console _"Old interface > Integration"_ section. Repeat this for your test account and for your production account.
+- **A backend that computes the signature of each order**: this runs on your own server, which uses the secret passphrase of your HiPay account to sign each order.
+- **A notification URL that receives the final status of each payment**: you set it in the HiPay Console _"Old interface > Integration"_ section. For details, see [server-to-server notifications](https://docs.hipay.com/webhooks).
+- **A URL scheme for your app, to return from a 3DS challenge**: you declare it in your app configuration. The steps are described in the 3DS section for your platform.
+- **For Apple Pay, an Apple Developer account and a certificate**: the setup is explained in [Apple Pay - App](apple-pay-app.md).
 
 !!! warning "Keep secrets on your backend"
     The app only carries public credentials. The secret passphrase and the private API credentials

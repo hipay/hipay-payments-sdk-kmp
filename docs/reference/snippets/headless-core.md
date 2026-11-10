@@ -12,7 +12,7 @@ implementation("com.hipay.payments:core:1.2.0")
 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 ```
 
-```kotlin
+```kotlin { .expandable }
 import com.hipay.core.HiPayConfig
 import com.hipay.core.Environment
 import com.hipay.card.CardTokenizer

@@ -49,6 +49,8 @@ extra:
 
 markdown_extensions:
   - admonition
+  # Collapsible blocks, published as accordions on docs.hipay.com.
+  - pymdownx.details
   - attr_list
   - tables
   - toc: { permalink: true }

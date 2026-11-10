@@ -1,9 +1,6 @@
 # Compose Multiplatform configuration
 
-Add the **shared Compose Multiplatform card UI** to your KMP app: one `@Composable HiPayCardEntry`
-from `commonMain` renders the HiPay card-entry component on **Android and iOS**. The card token stays
-inside the controller (PCI). Your app owns the Pay button and calls `pay(...)`, which presents the
-3DS challenge and returns the final transaction.
+Add the **shared Compose Multiplatform card UI** to your KMP app: one `@Composable HiPayCardEntry` from `commonMain` renders the HiPay card-entry component on **Android and iOS**. The card token stays inside the controller (PCI). Your app owns the Pay button and calls `pay(...)`, which presents the 3DS challenge and returns the final transaction.
 
 !!! tip "Building your own UI"
     To build your own UI or drive payments from shared logic, use the headless core. See

@@ -1,9 +1,6 @@
 # iOS configuration
 
-The iOS SDK provides a SwiftUI card-entry component and a headless payment API, built on a binary
-KMP `XCFramework` and exposed by a 100% Swift facade split into two SPM products: **`HiPayCore`**
-(headless) and **`HiPayCard`** (UI). `pay()` presents the 3DS challenge itself and returns the final,
-server-confirmed transaction.
+The iOS SDK provides a SwiftUI card-entry component and a headless payment API, built on a binary KMP `XCFramework` and exposed by a 100% Swift facade split into two SPM products: `HiPayCore` (headless) and `HiPayCard` (UI). `pay()` presents the 3DS challenge itself and returns the final, server-confirmed transaction.
 
 ## Requirements
 

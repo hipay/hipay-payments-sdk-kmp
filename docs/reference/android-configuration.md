@@ -1,9 +1,6 @@
 # Android configuration
 
-The Android SDK provides a native Jetpack Compose card-entry component and a headless payment core,
-both used directly from Kotlin with no facade. `pay()` presents the 3DS challenge itself through
-Custom Tabs, which needs `androidx.browser` and an `intent-filter`. See
-[3DS presentation](android-integration.md#3ds-presentation).
+The Android SDK provides a native Jetpack Compose card-entry component and a headless payment core, both used directly from Kotlin with no facade. `pay()` presents the 3DS challenge itself through Custom Tabs, which needs `androidx.browser` and an `intent-filter`. See [3DS presentation](android-integration.md#3ds-presentation).
 
 ## Requirements
 

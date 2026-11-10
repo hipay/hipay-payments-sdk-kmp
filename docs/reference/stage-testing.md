@@ -1,9 +1,6 @@
 # Testing on stage
 
-This page gives a local signature helper per platform, so you can run a first end-to-end payment on
-the stage environment before your backend computes signatures. Use it on stage only.
-In the integration samples, call `StageSignature.compute(...)` in place of
-`signatureFromYourBackend(...)`.
+This page gives a local signature helper per platform, so you can run a first end-to-end payment on the stage environment before your backend computes signatures. Use it on stage only. In the integration samples, call `StageSignature.compute(...)` in place of `signatureFromYourBackend(...)`.
 
 ## Android
 
