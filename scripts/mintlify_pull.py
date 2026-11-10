@@ -185,10 +185,12 @@ def convert_blocks(lines):
                 out.pop()
             continue
         if s.startswith("<table"):
-            # Kept as HTML: the column widths set in the editor have no Markdown equivalent. Inline code
-            # becomes <code>, which both sites render inside a raw HTML table.
+            # Kept as HTML: the column widths set in the editor have no Markdown equivalent. The markdown
+            # attributes let MkDocs render inline code in cells; the forward converter strips them.
             inner, i = block(lines, i, "table")
-            out += [line] + [re.sub(r"`([^`]+)`", r"<code>\1</code>", l) for l in inner] + ["</table>"]
+            rows = [l.strip() for l in [line] + inner + ["</table>"] if l.strip()]
+            rows = [re.sub(r"^<(table|thead|tbody|tr)\b", r"<\1 markdown", r) for r in rows]
+            out += [re.sub(r"^<(td|th)\b", r'<\1 markdown="span"', r) for r in rows]
             continue
         out.append(line)
         i += 1

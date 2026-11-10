@@ -76,27 +76,27 @@ No card data, no payer identity, no device identifier.
 
 **Declare it separately from the payment**, because HiPay uses it for its own account rather than processing it on your behalf:
 
-<table>
-  <colgroup>
-    <col width="333" />
-    <col width="325" />
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Store</th>
-      <th>What the telemetry adds</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>App Store</td>
-      <td>Usage Data → Product Interaction, plus Diagnostics for the versions and timings. Purpose **Analytics**, **linked to the user**, tracking **no**</td>
-    </tr>
-    <tr>
-      <td>Play Store</td>
-      <td>App activity → Other actions, plus App info and performance. Purpose **Analytics**, **Shared: yes**</td>
-    </tr>
-  </tbody>
+<table markdown>
+<colgroup>
+<col width="333" />
+<col width="325" />
+</colgroup>
+<thead markdown>
+<tr markdown>
+<th markdown="span">Store</th>
+<th markdown="span">What the telemetry adds</th>
+</tr>
+</thead>
+<tbody markdown>
+<tr markdown>
+<td markdown="span">App Store</td>
+<td markdown="span">Usage Data → Product Interaction, plus Diagnostics for the versions and timings. Purpose **Analytics**, **linked to the user**, tracking **no**</td>
+</tr>
+<tr markdown>
+<td markdown="span">Play Store</td>
+<td markdown="span">App activity → Other actions, plus App info and performance. Purpose **Analytics**, **Shared: yes**</td>
+</tr>
+</tbody>
 </table>
 
 **It is not purchase history.** No basket, no item, nothing about what was bought: what travels is the sequence of steps, their timings, the versions that produced them, and the order's total. The card network is already covered by the payment information you declare for the card field.

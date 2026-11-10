@@ -184,6 +184,11 @@ def decorate_fences(text):
     return "\n".join(out)
 
 
+def strip_markdown_attributes(text):
+    """`markdown` attributes only tell MkDocs to render Markdown inside HTML; MDX does it on its own."""
+    return re.sub(r'\s+markdown(="[^"]*")?(?=[\s/>])', "", text)
+
+
 def escape_prose(text):
     """MDX treats { } and < as syntax: escape them outside code, drop HTML comments."""
     out, fence = [], False
@@ -238,18 +243,40 @@ def convert(source, m, published, version, sidebar):
     title, _, body = split_front(text, source)
     body = convert_blocks(body)
     body = rewrite_links(body, source, m, published)
-    body = decorate_fences(escape_prose(body)).strip()
+    body = decorate_fences(escape_prose(strip_markdown_attributes(body))).strip()
     front = [f'title: "{title}"']
     if sidebar and sidebar != title:
         front.append(f'sidebarTitle: "{sidebar}"')
     header = f"{{/* Generated from {GITHUB} docs/{source}, SDK {version}. Edit the source, not this page. */}}"
     if source.startswith("reference/"):
-        # The page's introduction first, then the version notice, as on the other reference pages.
-        intro, rest = (body.split("\n\n", 1) + [""])[:2] if not body.startswith(("#", "<")) else ("", body)
+        # The version notice closes the introduction text, before the first section or component.
         banner = (f"<Info>\nDocuments SDK {version}. Other versions, the changelog and the upgrade notes are on "
                   f"the [versioned documentation]({m['versionedSite']}).\n</Info>")
-        body = "\n\n".join(p for p in (intro, banner, rest) if p)
+        first = re.search(r"(?m)^(## |<[A-Z])", body)
+        cut = first.start() if first else len(body)
+        body = "\n\n".join(p for p in (body[:cut].strip(), banner, body[cut:].strip()) if p)
     return "---\n" + "\n".join(front) + "\n---\n\n" + header + "\n\n" + body.strip() + "\n"
+
+
+def same_content(a, b):
+    """Equal once the layout the web editor varies is ignored: indentation, blank lines, comments."""
+    def norm(text):
+        text = re.sub(r"\{/\*.*?\*/\}", "", text)
+        return [l.strip() for l in text.split("\n") if l.strip()]
+    return norm(a) == norm(b)
+
+
+def keep_editor_format(dest, new):
+    """The page as the docs team last saved it when its content did not change; only the front
+    matter is replaced when that alone changed. A sync then shows real changes only."""
+    if not dest.is_file():
+        return new
+    old = dest.read_text()
+    split = re.compile(r"^---\n.*?\n---\n", re.S)
+    old_front, new_front = split.match(old), split.match(new)
+    if not (old_front and new_front) or not same_content(old[old_front.end():], new[new_front.end():]):
+        return new
+    return new_front.group(0) + old[old_front.end():]
 
 
 # ---------------------------------------------------------------- docs.json
@@ -373,7 +400,7 @@ def main():
         side = guide_sidebar.get(source) or side
         dest = out_root / (source[:-3] + ".mdx")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(convert(source, m, published, version, side))
+        dest.write_text(keep_editor_format(dest, convert(source, m, published, version, side)))
         written.add(dest)
     for stale in out_root.rglob("*.mdx"):
         if stale not in written:

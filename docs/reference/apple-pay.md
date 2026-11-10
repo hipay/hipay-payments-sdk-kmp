@@ -84,27 +84,27 @@ When Apple Pay is unavailable, the result also gives a **reason**. Log it or sho
 
 Read the reason together with the network list. `DEVICE_NO_USABLE_CARD` covers two causes:
 
-<table>
-  <colgroup>
-    <col width="317" />
-    <col width="415" />
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Networks</th>
-      <th>Meaning</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Empty</td>
-      <td>The device cannot pay: <code>canMakePayments()</code> is false. Unrelated to cards or to your account.</td>
-    </tr>
-    <tr>
-      <td>Not empty</td>
-      <td>Your account routes only these networks, and the Wallet holds no card on any of them.</td>
-    </tr>
-  </tbody>
+<table markdown>
+<colgroup>
+<col width="317" />
+<col width="415" />
+</colgroup>
+<thead markdown>
+<tr markdown>
+<th markdown="span">Networks</th>
+<th markdown="span">Meaning</th>
+</tr>
+</thead>
+<tbody markdown>
+<tr markdown>
+<td markdown="span">Empty</td>
+<td markdown="span">The device cannot pay: `canMakePayments()` is false. Unrelated to cards or to your account.</td>
+</tr>
+<tr markdown>
+<td markdown="span">Not empty</td>
+<td markdown="span">Your account routes only these networks, and the Wallet holds no card on any of them.</td>
+</tr>
+</tbody>
 </table>
 
 For example, a Wallet with Visa and Mastercard test cards is unavailable if your account routes only CB. Amex is never routable through Apple Pay at HiPay, whatever your account.

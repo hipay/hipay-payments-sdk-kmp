@@ -8,36 +8,36 @@ Apple Pay is available on iOS only. On Android, the Apple Pay button of the Comp
 
 An app always uses **your own** Apple Pay Payment Processing certificate. The HiPay certificate covers websites only.
 
-<table>
-  <colgroup>
-    <col width="265" />
-    <col width="280" />
-    <col width="173" />
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Integration</th>
-      <th>HiPay certificate</th>
-      <th>Your own certificate</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Web only</td>
-      <td>Yes</td>
-      <td>Yes</td>
-    </tr>
-    <tr>
-      <td>App only</td>
-      <td>No</td>
-      <td>Yes</td>
-    </tr>
-    <tr>
-      <td>App and web</td>
-      <td>No</td>
-      <td>Yes</td>
-    </tr>
-  </tbody>
+<table markdown>
+<colgroup>
+<col width="265" />
+<col width="280" />
+<col width="173" />
+</colgroup>
+<thead markdown>
+<tr markdown>
+<th markdown="span">Integration</th>
+<th markdown="span">HiPay certificate</th>
+<th markdown="span">Your own certificate</th>
+</tr>
+</thead>
+<tbody markdown>
+<tr markdown>
+<td markdown="span">Web only</td>
+<td markdown="span">Yes</td>
+<td markdown="span">Yes</td>
+</tr>
+<tr markdown>
+<td markdown="span">App only</td>
+<td markdown="span">No</td>
+<td markdown="span">Yes</td>
+</tr>
+<tr markdown>
+<td markdown="span">App and web</td>
+<td markdown="span">No</td>
+<td markdown="span">Yes</td>
+</tr>
+</tbody>
 </table>
 
 The web integration is described in [Apple Pay - Web](https://docs.hipay.com/apple-pay-web).
