@@ -3,8 +3,24 @@
 
 Usage: scripts/mintlify_convert.py <public-docs-repo> <sdk-version>
 
-Writes only <public-docs-repo>/<folder>/** and the mobile SDK entries of docs.json, as listed in
-docs/mintlify-map.json. MkDocs stays the source: never edit the generated pages by hand.
+MkDocs (docs/) is the source; the public docs repository (Mintlify) receives a generated copy of the
+pages listed in docs/mintlify-map.json. Run it on a checkout of that repository, review the diff there,
+and push a branch: the docs team merges it.
+
+What it writes, and nothing else:
+  - <public-docs-repo>/<folder>/**/*.mdx, one page per mapped MkDocs page (folder = "mobile-sdk");
+  - the mobile SDK entries of <public-docs-repo>/docs.json (navigation).
+
+How a page is produced (see convert()):
+  1. inline the shared fragments (`--8<--` includes);
+  2. turn the MkDocs title into Mintlify front matter;
+  3. translate MkDocs Material syntax into Mintlify components (callouts, tabs, steps, accordions);
+  4. rewrite links to Mintlify paths, escape what MDX would read as syntax, apply the docs code style;
+  5. add the "generated from" comment, and the version notice on reference pages.
+
+The docs team also edits these pages in the Mintlify web editor. scripts/mintlify_pull.py brings their
+edits back here; this script then keeps their files byte for byte whenever the content is unchanged
+(keep_editor_format), so a sync only shows real changes.
 """
 import json
 import posixpath
@@ -14,20 +30,35 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 DOCS = REPO / "docs"
+
+# MkDocs admonition type (`!!! note`) -> Mintlify callout component (<Note>).
 CALLOUTS = {"note": "Note", "warning": "Warning", "danger": "Warning", "tip": "Tip", "info": "Info"}
+
+# Tags MDX may keep as tags. Any other `<` in prose is escaped so MDX does not read it as JSX.
 KNOWN_TAGS = {"Note", "Warning", "Tip", "Info", "Tabs", "Tab", "CodeGroup", "Steps", "Step", "Card", "CardGroup",
               "AccordionGroup", "Accordion",
               "table", "colgroup", "col", "thead", "tbody", "tr", "th", "td", "code"}
+
 GITHUB = "https://github.com/hipay/hipay-payments-sdk-kmp"
 
 
 def fail(msg):
+    """Stop with a message: a half-generated docs tree is worse than none."""
     sys.exit(f"mintlify_convert: {msg}")
 
 
 # ---------------------------------------------------------------- map
+#
+# docs/mintlify-map.json says which MkDocs pages are published and where they go:
+#   folder        -- the folder of the public docs repository this script owns ("mobile-sdk");
+#   versionedSite -- the versioned MkDocs site, target of links to pages that are not published;
+#   guide         -- pages placed into groups the docs team owns (Guide tab): source, group path,
+#                    optional "replaces" (entries ours take the place of) and "sidebarTitle";
+#   reference     -- the group this script owns entirely (API and SDK References), with its pages
+#                    and sub-groups in display order.
 
 def load_map():
+    """Read the map and return it with the flat list of published sources (paths under docs/)."""
     m = json.loads((DOCS / "mintlify-map.json").read_text())
     pages = [g["source"] for g in m["guide"]]
 
@@ -46,12 +77,18 @@ def load_map():
 
 
 def slug(m, source):
+    """The Mintlify page id of a source: guide/overview.md -> mobile-sdk/guide/overview."""
     return f"{m['folder']}/{source[:-3]}"
 
 
 # ---------------------------------------------------------------- markdown -> MDX
 
 def expand_snippets(text):
+    """Inline the pymdownx.snippets includes (`--8<-- "path"`, path from the repo root).
+
+    Mintlify has no include: the fragment is copied into each page. mintlify_pull.py folds it back
+    into its own file (fold_snippets there).
+    """
     def inc(match):
         path = REPO / match.group(1)
         if not path.is_file():
@@ -61,6 +98,11 @@ def expand_snippets(text):
 
 
 def split_front(text, source):
+    """Split a MkDocs page into (title, description, body). The first line must be the H1.
+
+    The description is the first paragraph in plain text. It is no longer written to the front
+    matter (the docs team removes descriptions), but the caller signature keeps it available.
+    """
     lines = text.split("\n")
     if not lines[0].startswith("# "):
         fail(f"{source}: first line must be the H1")
@@ -69,17 +111,21 @@ def split_front(text, source):
     first = body.split("\n\n", 1)[0]
     if first.startswith(("#", "```", "!!!", "===", "|", "-")):
         first = ""
-    desc = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", first)
-    desc = re.sub(r"[*`]", "", " ".join(desc.split()))
+    desc = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", first)   # [label](url) -> label
+    desc = re.sub(r"[*`]", "", " ".join(desc.split()))       # drop emphasis and code marks
     return title, desc, body
 
 
 def dedent4(block):
+    """Remove the 4-space indentation MkDocs uses for the body of admonitions and tabs."""
     return "\n".join(l[4:] if l.startswith("    ") else l.lstrip() if not l.strip() else l for l in block)
 
 
 def indented_block(lines, i):
-    """Collect the 4-space indented block (blank lines included) starting at lines[i]."""
+    """Collect the 4-space indented block (blank lines included) starting at lines[i].
+
+    Returns the block without its trailing blank lines, and the index of the first line after it.
+    """
     block = []
     while i < len(lines) and (lines[i].startswith("    ") or not lines[i].strip()):
         block.append(lines[i])
@@ -91,17 +137,28 @@ def indented_block(lines, i):
 
 
 def indent(text, n):
+    """Indent every non-blank line by n spaces (blank lines stay empty, as the editor saves them)."""
     return "\n".join((" " * n + l) if l.strip() else "" for l in text.split("\n"))
 
 
 def convert_blocks(text):
-    """Admonitions -> callouts, collapsibles -> accordions, content tabs -> CodeGroup or Tabs, marked
-    step lists -> Steps. Outside code fences only."""
+    """Translate MkDocs Material block syntax into Mintlify components, outside code fences.
+
+    MkDocs                                        Mintlify
+    !!! note "Title" + indented body          ->  <Note>**Title** + body</Note>
+    consecutive ??? kind "Title" blocks       ->  <AccordionGroup><Accordion title="Title">
+    <!-- mintlify:steps --> ### Title ...     ->  <Steps><Step title="Title">
+      <!-- /mintlify:steps -->
+    consecutive === "Label" tabs, code only   ->  <CodeGroup> (each fence labelled)
+    consecutive === "Label" tabs, with text   ->  <Tabs><Tab title="Label">
+    """
     lines, out, i, fence = text.split("\n"), [], 0, False
     while i < len(lines):
         ln = lines[i]
         if ln.lstrip().startswith("```"):
             fence = not fence
+
+        # Callout: `!!! type "optional title"`, body indented by 4 spaces.
         if not fence and (m := re.match(r'^!!! (\w+)(?: "(.*)")?\s*$', ln)):
             kind = CALLOUTS.get(m.group(1))
             if not kind:
@@ -111,6 +168,8 @@ def convert_blocks(text):
             title = f"**{m.group(2)}**\n\n" if m.group(2) else ""
             out += [f"<{kind}>", title + inner, f"</{kind}>"]
             continue
+
+        # Accordions: a run of collapsible blocks (`??? type "Title"`) becomes one group.
         if not fence and re.match(r'^\?\?\? \w+ "(.*)"\s*$', ln):
             out.append("<AccordionGroup>")
             first = True
@@ -120,6 +179,7 @@ def convert_blocks(text):
                     out.append("")
                 first = False
                 out += [f'  <Accordion title="{m.group(1)}">', indent(dedent4(block).strip("\n"), 4), "  </Accordion>"]
+                # Skip the blank lines between two accordions; stop at anything else.
                 j = i
                 while j < len(lines) and not lines[j].strip():
                     j += 1
@@ -127,6 +187,8 @@ def convert_blocks(text):
                     i = j
             out.append("</AccordionGroup>")
             continue
+
+        # Steps: Material has no steps component, so a marked region of ### headings stands for one.
         if not fence and ln.strip() == "<!-- mintlify:steps -->":
             end = lines.index("<!-- /mintlify:steps -->", i)
             steps = re.split(r"(?m)^### ", "\n".join(lines[i + 1:end]))
@@ -139,11 +201,14 @@ def convert_blocks(text):
             out.append("</Steps>")
             i = end + 1
             continue
+
+        # Content tabs: a run of `=== "Label"` blocks. Code-only tabs become a CodeGroup.
         if not fence and re.match(r'^=== "(.*)"\s*$', ln):
             tabs = []
             while i < len(lines) and (m := re.match(r'^=== "(.*)"\s*$', lines[i])):
                 block, i = indented_block(lines, i + 1)
                 tabs.append((m.group(1), dedent4(block).strip("\n")))
+                # Skip the blank lines between two tabs; stop at anything else.
                 j = i
                 while j < len(lines) and not lines[j].strip():
                     j += 1
@@ -153,6 +218,7 @@ def convert_blocks(text):
             if code_only:
                 out += ["<CodeGroup>", ""]
                 for label, body in tabs:
+                    # The tab label becomes the fence title: ```kotlin -> ```kotlin Label
                     out += [re.sub(r"^```(\w*)", lambda f: f"```{f.group(1)} {label}", body, count=1), ""]
                 out.append("</CodeGroup>")
             else:
@@ -161,13 +227,20 @@ def convert_blocks(text):
                     out += [f'  <Tab title="{label}">', indent(body, 4), "  </Tab>"]
                 out.append("</Tabs>")
             continue
+
         out.append(ln)
         i += 1
     return "\n".join(out)
 
 
 def decorate_fences(text):
-    """The docs code style: every code block wraps its lines; `{ .expandable }` becomes collapsible."""
+    """Apply the docs code style to every code block opener.
+
+    ```kotlin                  -> ```kotlin lines wrap
+    ```kotlin { .expandable }  -> ```kotlin expandable lines wrap   (collapsible on Mintlify)
+    ```kotlin Label            -> ```kotlin Label lines wrap        (inside a CodeGroup)
+    Mermaid diagrams and unlabelled fences are left alone.
+    """
     out, fence = [], False
     for ln in text.split("\n"):
         m = re.match(r"^(\s*)```(.*)$", ln)
@@ -190,7 +263,13 @@ def strip_markdown_attributes(text):
 
 
 def escape_prose(text):
-    """MDX treats { } and < as syntax: escape them outside code, drop HTML comments."""
+    """Make prose safe for MDX, outside code fences and inline code.
+
+    - drop HTML comments (MDX rejects them);
+    - turn <https://...> autolinks into [url](url);
+    - escape { and } (MDX expressions);
+    - escape < unless it opens or closes a known tag (MDX would read it as JSX).
+    """
     out, fence = [], False
     for ln in text.split("\n"):
         if ln.lstrip().startswith("```"):
@@ -200,6 +279,7 @@ def escape_prose(text):
         if fence:
             out.append(ln)
             continue
+        # Even parts are prose, odd parts are inline code (`...`), left untouched.
         parts = re.split(r"(`[^`]*`)", ln)
         for k in range(0, len(parts), 2):
             p = re.sub(r"<!--.*?-->", "", parts[k])
@@ -212,6 +292,14 @@ def escape_prose(text):
 
 
 def rewrite_links(text, source, m, published):
+    """Rewrite Markdown links for Mintlify, outside code fences.
+
+    https://docs.hipay.com/x         -> /x                        (same site, relative)
+    relative link to a published page -> /mobile-sdk/<page>#anchor
+    relative link to an MkDocs-only page -> the versioned MkDocs site
+    external URL, mailto:, #anchor   -> unchanged
+    anything else                    -> stop: a broken link would only show up after publication
+    """
     base = posixpath.dirname(source)
 
     def repl(match):
@@ -239,6 +327,12 @@ def rewrite_links(text, source, m, published):
 
 
 def convert(source, m, published, version, sidebar):
+    """Produce the full MDX text of one page (front matter + body).
+
+    Page layout, matching how the docs team saves pages in the editor:
+      guide pages:      front matter, generated-from comment, body;
+      reference pages:  front matter, introduction, comment, version notice, rest of the body.
+    """
     text = expand_snippets((DOCS / source).read_text())
     title, _, body = split_front(text, source)
     body = convert_blocks(body)
@@ -261,6 +355,13 @@ def convert(source, m, published, version, sidebar):
     return "---\n" + "\n".join(front) + "\n---\n\n" + body.strip() + "\n"
 
 
+# ---------------------------------------------------------------- keeping the editor's layout
+#
+# The Mintlify web editor rewrites the layout of a page when the docs team saves it (indentation,
+# blank lines, where comments sit) and is not consistent from one page to the next. Rewriting their
+# files with our own layout would show dozens of meaningless lines in every sync. So a page is only
+# rewritten when its content changes.
+
 def same_content(a, b):
     """Equal once the layout the web editor varies is ignored: indentation, blank lines, comments."""
     def norm(text):
@@ -270,8 +371,12 @@ def same_content(a, b):
 
 
 def keep_editor_format(dest, new):
-    """The page as the docs team last saved it when its content did not change; only the front
-    matter is replaced when that alone changed. A sync then shows real changes only."""
+    """The text to write for one page.
+
+    - new page: the generated text;
+    - same body (layout aside): the docs team's file, with only the front matter replaced;
+    - different body: the generated text.
+    """
     if not dest.is_file():
         return new
     old = dest.read_text()
@@ -283,9 +388,17 @@ def keep_editor_format(dest, new):
 
 
 # ---------------------------------------------------------------- docs.json
+#
+# docs.json is shared with the docs team. This script only:
+#   - places the guide pages in their group (map order), where the first of ours, or of the entries
+#     they replace, stood;
+#   - replaces the whole reference group it owns;
+#   - removes our pages from anywhere else (a page moved in the map leaves its old place).
+# It fails, rather than guess, when a group in the map no longer exists (renamed or moved by the
+# docs team).
 
 def find_group(nodes, path, where):
-    """Find the nested group by title path, starting at the tab name."""
+    """Find a nested navigation group by its title path, starting at the tab name."""
     tab = next((t for t in nodes["navigation"]["tabs"] if t.get("tab") == path[0]), None)
     if not tab:
         fail(f"docs.json: tab '{path[0]}' not found ({where})")
@@ -299,8 +412,10 @@ def find_group(nodes, path, where):
 
 
 def patch_nav(docs_json, m):
+    """Return docs.json (parsed) with the mobile SDK entries placed as the map says."""
     nav = json.loads(docs_json)
     folder = m["folder"] + "/"
+
     # Guide pages go into groups the docs team owns: place ours in map order, where the first of ours
     # (or of the placeholders they replace) stood, and leave every other entry untouched.
     placed, home = {}, {}
@@ -320,6 +435,7 @@ def patch_nav(docs_json, m):
         before = [p for p in node["pages"][:pos] if not dropped(p)]
         node["pages"] = before + ourpages + rest[len(before):]
 
+    # The reference group is ours entirely: rebuilt from the map on every run.
     def build(items):
         return [slug(m, it) if isinstance(it, str) else {"group": it["group"], "pages": build(it["pages"])}
                 for it in items]
@@ -353,7 +469,11 @@ def patch_nav(docs_json, m):
 
 
 def dump_like(data, original):
-    """indent=2, keeping on one line the objects the original file writes on one line."""
+    """Serialise docs.json as the docs team writes it, so the diff only shows navigation changes.
+
+    indent=2, except the objects the original file writes on one line (`{ "label": ..., "href": ... }`
+    in the footer), which stay on one line.
+    """
     inline = {json.dumps(json.loads(t), sort_keys=True) for t in re.findall(r"\{ \"[^{}\n]*\}", original)}
 
     def enc(v, ind):
@@ -382,6 +502,8 @@ def main():
     m, pages = load_map()
     published = set(pages)
 
+    # Sidebar label of each reference page: its group prefix removed
+    # ("Android configuration" in group "Android" -> "Configuration").
     sidebar = {}
 
     def titles(items, group=None):
@@ -405,6 +527,8 @@ def main():
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(keep_editor_format(dest, convert(source, m, published, version, side)))
         written.add(dest)
+
+    # A page removed from the map disappears from the owned folder.
     for stale in out_root.rglob("*.mdx"):
         if stale not in written:
             stale.unlink()
