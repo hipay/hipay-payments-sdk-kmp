@@ -13,12 +13,11 @@ the iOS XCFramework/SPM package.
 
 - **Apple Pay subscriptions from Compose Multiplatform (iOS 16).** Two ways to enrol: the SDK places the
   first payment, or it returns the mandate only and your backend places it. Typed results and terms.
+- **The order amount follows the decimals of its currency (ISO 4217)**: `"10.00"` in EUR, `"1200"` in JPY.
 
 ### Changed
 
 - **The order options refuse the recurring payment flag** as a custom field: the SDK sets it itself.
-- **The order amount follows the decimals of its currency** (ISO 4217), sent as typed: `"1200"` in JPY,
-  `"12.345"` in TND. Behaviour change outside 2 decimals: `"1200.00"` in JPY is now refused. EUR unchanged.
 
 ## 1.2.0
 
