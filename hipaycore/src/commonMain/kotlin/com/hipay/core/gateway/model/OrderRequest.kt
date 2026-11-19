@@ -1,5 +1,6 @@
 package com.hipay.core.gateway.model
 
+import com.hipay.card.recurring.minorUnitExponent
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
 import kotlinx.serialization.json.JsonObject
@@ -11,7 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * (`HPFOrderRelatedRequestSerializationMapper.m`) — parity-locked against the
  * golden `order_request.json`.
  *
- * Amounts are 2-decimal strings, never doubles (architecture format pattern).
+ * Amounts are strings in the ISO 4217 decimals of their currency, never doubles (architecture format pattern).
  */
 public class OrderRequest(
     public val orderId: String,
@@ -68,7 +69,7 @@ public class OrderRequest(
     // Swift host (same reason CallbackUrlParser.parse is @Throws). Validating
     // at field-build time surfaces a catchable HiPayException(VALIDATION).
     internal fun toFields(): Map<String, String> {
-        requireAmountFormat(amount)
+        requireAmountFormat(amount, currency)
         val fields = linkedMapOf(
             "orderid" to orderId,
             "payment_product" to paymentProduct,
@@ -116,18 +117,19 @@ public class OrderRequest(
 }
 
 /**
- * The gateway amount contract: a 2-decimal string. Shared so a caller that must reject a bad amount
- * BEFORE the order is built validates against this exact rule instead of a copy of it — a wallet
- * sheet mints a single-use token, so an amount the order would refuse has to fail before the
- * customer authorizes.
+ * The gateway amount contract: digits with exactly the ISO 4217 decimals of [currency], dot-separated,
+ * sent as typed. Shared so a caller that must reject a bad amount BEFORE the order is built validates
+ * against this exact rule instead of a copy of it — a wallet sheet mints a single-use token, so an
+ * amount the order would refuse has to fail before the customer authorizes.
  */
-internal fun requireAmountFormat(amount: String) {
-    if (!amount.matches(AMOUNT_FORMAT)) {
+internal fun requireAmountFormat(amount: String, currency: String) {
+    val decimals = minorUnitExponent(currency)
+    val format = if (decimals == 0) Regex("""\d+""") else Regex("""\d+\.\d{$decimals}""")
+    if (!amount.matches(format)) {
+        val example = if (decimals == 0) "10" else "10." + "0".repeat(decimals)
         throw HiPayException(
             code = HiPayErrorCode.VALIDATION,
-            message = "amount: must be a 2-decimal string (e.g. \"10.00\")",
+            message = "amount: must have exactly $decimals decimals for ${currency.uppercase()} (e.g. \"$example\")",
         )
     }
 }
-
-private val AMOUNT_FORMAT = Regex("""\d+\.\d{2}""")

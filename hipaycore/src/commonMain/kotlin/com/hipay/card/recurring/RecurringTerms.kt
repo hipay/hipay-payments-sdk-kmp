@@ -207,9 +207,8 @@ private fun RecurringInterval.toUnit(count: Int): Pair<RecurringUnit, Int> = whe
 }
 
 /**
- * Whether the order [amount] is exactly [total]. Unlike the terms' amounts, trailing zero decimals are
- * tolerated here, for the order amount only: the order keeps its own 2-decimal format, so "1200.00"
- * matches a JPY total of 1200.
+ * Whether the order [amount] is exactly [total]. The order carries exactly the currency's ISO 4217
+ * decimals, so "1200" matches a JPY total of 1200 and "9.90" a EUR total of 9.9.
  */
 internal fun orderAmountMatches(amount: String, total: ResolvedAmount): Boolean {
     val decimal = parseDecimal(amount) ?: return false

@@ -98,7 +98,7 @@ class ApplePayRecurringRequestBuilderTest {
     /** Builds the request with the order carrying the resolved total, at the currency's own scale. */
     private fun request(terms: RecurringTerms = terms(), currency: String = "EUR"): PKPaymentRequest {
         val resolved = resolveRecurringTerms(terms, currency, today)
-        // Built directly: applePaySheetRequest only accepts 2-decimal order amounts.
+        // Built directly, without the sheet checks: only the request built from it is under test here.
         val sheet = ApplePaySheetRequest(
             "merchant.x", "Abonnement Demo HiPay", listOf(CardNetwork.VISA), resolved.total.decimal(), currency, "FR",
         )
@@ -400,11 +400,11 @@ class ApplePayRecurringRequestBuilderTest {
         assertEquals("Apple Pay recurring: currency must match the payment currency", e.message)
     }
 
-    // An order keeps its 2-decimal format: "1200.00" is the same amount as a JPY total of 1200.
+    // A JPY order carries no decimals: "1200" is the same amount as a JPY total of 1200.
     @Test
-    fun orderAmountInTwoDecimals_matchesAZeroDecimalTotal() {
+    fun orderAmountInTheCurrencyDecimals_matchesAZeroDecimalTotal() {
         val request = buildPaymentRequest(
-            sheet(currency = "JPY", amount = "1200.00"),
+            sheet(currency = "JPY", amount = "1200"),
             resolveRecurringTerms(terms(regularBilling = regular(amount = "1200")), "JPY", today),
             true,
         )

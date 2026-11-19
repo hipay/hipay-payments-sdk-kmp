@@ -222,7 +222,7 @@ public class WalletCoordinator internal constructor(
 /**
  * Whether the SDK may place the first payment of [terms] for [orderAmount], checked before the sheet
  * opens: an immediate plan (`simple`, or `bounded` starting now: their total is the regular amount), a
- * currency the 2-decimal order amount can carry, and an order for the amount the sheet shows.
+ * currency without 3 decimals, and an order for the amount the sheet shows.
  */
 @Throws(HiPayException::class, CancellationException::class)
 internal fun requireImmediateSale(terms: ResolvedRecurringTerms, orderAmount: String) {
@@ -244,7 +244,7 @@ internal fun requireImmediateSale(terms: ResolvedRecurringTerms, orderAmount: St
     }
 }
 
-/** The order amount has 2 decimals, so a currency with 3 cannot be charged by the SDK. */
+/** A currency with 3 decimals cannot be charged by the SDK in a recurring Sale. */
 @Throws(HiPayException::class, CancellationException::class)
 internal fun requireSaleCurrency(exponent: Int) {
     if (exponent == THREE_DECIMALS) {

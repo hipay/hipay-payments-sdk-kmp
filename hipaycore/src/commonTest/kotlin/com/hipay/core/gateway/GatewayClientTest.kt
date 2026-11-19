@@ -26,10 +26,11 @@ class GatewayClientTest {
 
     private val config = HiPayConfig("user", "pass", Environment.STAGE)
 
-    private fun order() = OrderRequest(
+    private fun order(amount: String = "1.00", currency: String = "EUR") = OrderRequest(
         orderId = "TEST-1",
         paymentProduct = "visa",
-        amount = "1.00",
+        amount = amount,
+        currency = currency,
         description = "d",
         language = "fr_FR",
         acceptUrl = "a://x", declineUrl = "a://x", pendingUrl = "a://x",
@@ -72,6 +73,31 @@ class GatewayClientTest {
         val tx = GatewayClient(config, engine).requestNewOrder(order())
         assertEquals(TransactionState.COMPLETED, tx.state)
         assertEquals("800000000001", tx.transactionReference)
+    }
+
+    // The order amount is sent exactly as typed, in the decimals of its currency.
+    @Test
+    fun amountInTheCurrencyDecimalsIsSentAsTyped() = runTest {
+        listOf("1200" to "JPY", "12.345" to "TND", "9.99" to "EUR").forEach { (amount, currency) ->
+            val engine = goldenEngine { request ->
+                val body = request.body.toByteArray().decodeToString()
+                assertTrue(body.contains("amount=$amount&"), body)
+            }
+            GatewayClient(config, engine).requestNewOrder(order(amount, currency))
+            assertEquals(1, engine.gatewayRequests().size)
+        }
+    }
+
+    // An amount not in the currency's decimals fails before any call.
+    @Test
+    fun amountNotInTheCurrencyDecimalsFailsBeforeAnyCall() = runTest {
+        listOf("1200.00" to "JPY", "12.3" to "TND", "9" to "EUR").forEach { (amount, currency) ->
+            val engine = goldenEngine()
+            val e = assertFailsWith<HiPayException> { GatewayClient(config, engine).requestNewOrder(order(amount, currency)) }
+            assertEquals(HiPayErrorCode.VALIDATION, e.code)
+            assertTrue(e.message!!.startsWith("amount: "))
+            assertTrue(engine.requestHistory.isEmpty())
+        }
     }
 
     @Test

@@ -101,24 +101,26 @@ class RecurringFirstPaymentTest {
         startDate: String? = null,
         endDate: String? = null,
         trialBilling: TrialBilling? = null,
+        amount: String = "9.99",
+        currency: String = "EUR",
     ): ResolvedRecurringTerms = resolveRecurringTerms(
         RecurringTerms(
             plan,
             "Abonnement Demo HiPay",
-            RecurringBilling("Abonnement Demo HiPay", "9.99", RecurringInterval.MONTH, 1, startDate, endDate),
+            RecurringBilling("Abonnement Demo HiPay", amount, RecurringInterval.MONTH, 1, startDate, endDate),
             trialBilling,
             "https://demo.hipay.com/abonnement",
             "https://demo.hipay.com/notify",
             null,
         ),
-        "EUR",
+        currency,
         today,
     )
 
-    private fun order(amount: String = "9.99") = ApplePayOrder(
+    private fun order(amount: String = "9.99", currency: String = "EUR") = ApplePayOrder(
         orderId = "AP-1",
         amount = amount,
-        currency = "EUR",
+        currency = currency,
         countryCode = "FR",
         description = "d",
         redirectScheme = "hipaydemo",
@@ -199,6 +201,17 @@ class RecurringFirstPaymentTest {
         assertEquals("1", order["recurring_payment"])
         assertNull(order["one_click"])
         assertEquals("hipaydemo://hipay-payments/gateway/orders/AP-1/accept", order["accept_url"])
+    }
+
+    // A JPY Sale sends its ISO amount, with no decimals, exactly as typed.
+    @Test
+    fun accepted_jpy_orderAmountSentAsTyped() = runTest {
+        val result = firstPayment(coordinator(), terms = terms(amount = "1200", currency = "JPY"), order = order("1200", "JPY"))
+
+        assertIs<RecurringFirstPaymentResult.Accepted>(result)
+        val order = orderRequest().form()
+        assertEquals("1200", order["amount"])
+        assertEquals("JPY", order["currency"])
     }
 
     // The integrator's order options reach the Sale, next to recurring_payment=1.

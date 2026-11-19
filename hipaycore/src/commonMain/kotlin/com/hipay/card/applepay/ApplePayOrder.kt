@@ -9,7 +9,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * The merchant order fields for an Apple Pay payment (same contract as a card order). Bundled so the
- * payment entry point stays readable. `amount` is a 2-decimal string (e.g. "12.00"); `countryCode`
+ * payment entry point stays readable. `amount` is a string with exactly the ISO 4217 decimals of
+ * `currency`, dot-separated, sent as typed (e.g. "12.00" EUR, "1200" JPY, "12.345" TND); `countryCode`
  * is the ISO country for the `PKPaymentRequest`.
  *
  * @property orderId the merchant order id, limited to ASCII letters, digits, `-`, `_` and `.` because
