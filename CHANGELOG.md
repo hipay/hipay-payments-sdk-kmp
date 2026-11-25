@@ -11,8 +11,9 @@ the iOS XCFramework/SPM package.
 
 ### Added
 
-- **Apple Pay subscriptions from Compose Multiplatform (iOS 16).** Two ways to enrol: the SDK places the
-  first payment, or it returns the mandate only and your backend places it. Typed results and terms.
+- **Apple Pay subscriptions (iOS 16), from Compose Multiplatform and native Swift.** Two ways to enrol: the
+  SDK places the first payment, or it returns the mandate only and your backend places it. Typed results
+  and terms; in Swift, `paySubscription` and `tokenizeSubscription` on `HiPayApplePayPayment`.
 - **The order amount follows the decimals of its currency (ISO 4217)**: `"10.00"` in EUR, `"1200"` in JPY.
 
 ### Changed
