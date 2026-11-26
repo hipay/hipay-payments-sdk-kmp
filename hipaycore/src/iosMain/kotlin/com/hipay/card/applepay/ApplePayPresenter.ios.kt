@@ -3,7 +3,7 @@
 
 package com.hipay.card.applepay
 
-import com.hipay.card.recovery.createPendingPaymentStore
+import com.hipay.card.recovery.openPendingPaymentStore
 import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
@@ -122,7 +122,7 @@ public suspend fun authorizeApplePayPayment(
             order = order,
             recovery = WalletRecovery({
                 @OptIn(HiPayInternalApi::class)
-                createPendingPaymentStore(applePayAccountConfig(config, applePayConfig))
+                openPendingPaymentStore(applePayAccountConfig(config, applePayConfig))
             }),
         )
     }

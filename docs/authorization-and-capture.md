@@ -114,7 +114,7 @@ recomputes. Payment finality still belongs to your server notification.
 
 ## Compatibility
 
-- iOS (Kotlin): `createPendingPaymentStore` moved into the core, behind the `@HiPayInternalApi` opt-in.
-  Hosts use `rememberHiPayPaymentRecovery` or `hiPayPaymentRecovery`.
+- Compose Multiplatform iOS: `createPendingPaymentStore` is deprecated; follow payments with
+  `rememberHiPayPaymentRecovery`.
 - A closed recovery entry never reopens, sales included: a later open answer only adds its reference.
 - The recovery store gained fields: an app downgraded to 1.2.x reads it as empty.

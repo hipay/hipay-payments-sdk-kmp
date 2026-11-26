@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.hipay.card.recovery.HiPayPaymentRecovery
 import com.hipay.card.recovery.PendingPaymentStore
-import com.hipay.card.recovery.createPendingPaymentStore
+import com.hipay.card.recovery.openPendingPaymentStore
 import com.hipay.card.recovery.hiPayPaymentRecovery
 import com.hipay.core.HiPayConfig
 
@@ -20,10 +20,10 @@ public actual fun rememberHiPayPaymentRecovery(
 ): HiPayPaymentRecovery =
     remember(config, pendingTtlMillis, resolvedTtlMillis) {
         hiPayPaymentRecovery(config) {
-            createPendingPaymentStore(config, pendingTtlMillis, resolvedTtlMillis)
+            openPendingPaymentStore(config, pendingTtlMillis, resolvedTtlMillis)
         }
     }
 
 /** Lifetimes are the reader's business — the controller only writes. */
 internal actual fun createCmpPendingPaymentStore(config: HiPayConfig): PendingPaymentStore =
-    createPendingPaymentStore(config)
+    openPendingPaymentStore(config)

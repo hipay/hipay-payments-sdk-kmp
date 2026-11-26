@@ -24,7 +24,7 @@ private const val PENDING_PAYMENTS_LAUNCHED_KEY = "com.hipay.pendingpayments.lau
  * Shared by the CMP card controller, the recovery API and the Apple Pay authorization.
  */
 @HiPayInternalApi
-public fun createPendingPaymentStore(
+public fun openPendingPaymentStore(
     config: HiPayConfig,
     pendingTtlMillis: Long = DEFAULT_PENDING_PAYMENT_TTL_MILLIS,
     resolvedTtlMillis: Long = DEFAULT_RESOLVED_PAYMENT_TTL_MILLIS,

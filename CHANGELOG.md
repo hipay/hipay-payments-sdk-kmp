@@ -19,6 +19,10 @@ the iOS XCFramework/SPM package.
   order your backend captures or cancels, with 3DS in the SDK, and the controller follows it in
   `authorizations`. See the Authorization and capture page.
 
+### Deprecated
+
+- **`createPendingPaymentStore` on Compose Multiplatform iOS**: use `rememberHiPayPaymentRecovery`.
+
 ### Changed
 
 - **The order options refuse the recurring payment flag** as a custom field: the SDK sets it itself.

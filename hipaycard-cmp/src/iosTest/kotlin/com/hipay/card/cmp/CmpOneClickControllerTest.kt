@@ -5,7 +5,7 @@
 package com.hipay.card.cmp
 
 import com.hipay.card.PaymentPhase
-import com.hipay.card.recovery.createPendingPaymentStore
+import com.hipay.card.recovery.openPendingPaymentStore
 import com.hipay.card.store.OneClickError
 import com.hipay.card.store.OneClickErrorReason
 import com.hipay.card.store.SavedCard
@@ -42,7 +42,7 @@ class CmpOneClickControllerTest {
     fun tearDown() {
         runCatching { createSecureCardStore(config).clearAll() }
         runCatching {
-            val recovery = createPendingPaymentStore(config)
+            val recovery = openPendingPaymentStore(config)
             recovery.unresolvedPayments().forEach { recovery.acknowledge(it.orderId) }
         }
     }
@@ -417,7 +417,7 @@ class CmpOneClickControllerTest {
         assertEquals("116", entry.status)
         assertTrue(entry.isOpen)
         assertTrue(entry.isAuthorization)
-        assertFalse(createPendingPaymentStore(config).unresolvedPayments().single().toString().contains(card.token))
+        assertFalse(openPendingPaymentStore(config).unresolvedPayments().single().toString().contains(card.token))
     }
 
     private fun newCardController(answer: Transaction, vaulted: MutableList<Boolean>) =
