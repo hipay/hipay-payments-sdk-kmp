@@ -343,21 +343,19 @@ never that the payment failed — the entry is kept, so retry later.
 > webhook. This API exists so your app can re-open the right screen and never conclude "failed" from
 > an interruption.
 
-## Advanced mode (experimental)
+## Authorization and capture
 
-For a backend that captures orders itself. It extends this standard integration (the card component
-and its controller, and the Apple Pay flow); it is not the [headless core](#headless-core-advanced).
-Opt in with `@OptIn(HiPayExperimentalApi::class)`.
+For a backend that captures orders itself. Your backend captures or cancels with its private
+credentials; the SDK cannot.
 
 | Call | What it does |
 |---|---|
 | `controller.authorize(...)` | Places an `Authorization` order with 3DS in the SDK; returns the token, reference and transaction. |
-| | One-click: select a saved card, then `authorize()`. `saveCard = true` returns the saved card's reusable token. |
-| `controller.refresh(orderId)` / `acknowledge(orderId)` | Reads an authorization now / forgets it once recorded. |
+| `controller.authorizations` / `pollAuthorizations()` | The orders it authorized, followed while the card view is on screen. |
+| `controller.refreshAuthorization(orderId)` / `acknowledgeAuthorization(orderId)` | Reads an authorization now / forgets it once recorded. |
 | `authorizeHiPayApplePayPayment(...)` | Apple Pay authorization (iOS), followed through the [recovery API](#interrupted-payments) with `hiPayApplePayAccountConfig(config, applePayConfig)`. |
 
-Your backend captures with its private credentials; the SDK cannot. Details, limits and the
-subscription token: [Advanced mode](../advanced-mode.md).
+Details, the token cases, limits and statuses: [Authorization and capture](../authorization-and-capture.md).
 
 ## First stage test — local signature (⚠️ STAGE / TEST ONLY)
 

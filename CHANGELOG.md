@@ -15,6 +15,9 @@ the iOS XCFramework/SPM package.
   SDK places the first payment, or it returns the mandate only and your backend places it. Typed results
   and terms; in Swift, `paySubscription` and `tokenizeSubscription` on `HiPayApplePayPayment`.
 - **The order amount follows the decimals of its currency (ISO 4217)**: `"10.00"` in EUR, `"1200"` in JPY.
+- **Card and Apple Pay authorization on Compose Multiplatform, Android and Swift**: `authorize()` places an
+  order your backend captures or cancels, with 3DS in the SDK, and the controller follows it in
+  `authorizations`. See the Authorization and capture page.
 
 ### Changed
 
@@ -38,12 +41,6 @@ the iOS XCFramework/SPM package.
   order that does not use them.
 - **The vertical gap between card fields is now settable** on the shared style. Left alone it keeps
   each platform's current spacing, so an existing integration's layout does not move.
-- **Experimental advanced mode on Compose Multiplatform**: `authorize()` places an authorization your
-  backend captures or cancels, with 3DS in the SDK, and returns the token and transaction reference.
-  One-click goes through a selected saved card; `saveCard = true` returns a reusable token. An
-  authorization is followed while the card view is on screen. Opt in with `@OptIn(HiPayExperimentalApi::class)`;
-  see the Advanced mode page.
-- **Experimental `acknowledge()` and `refresh()` on the card controller** keep `authorizations` in step at once.
 - **The card controller reports which step of a payment it is on** — tokenizing, creating the order,
   authenticating, confirming — so a host can show its own progress wording instead of one opaque
   spinner. Read-only, and `null` when idle.
