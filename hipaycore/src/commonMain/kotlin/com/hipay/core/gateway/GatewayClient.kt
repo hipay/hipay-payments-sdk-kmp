@@ -6,7 +6,6 @@ import com.hipay.card.validation.CardNetworks
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.Operation
 import com.hipay.core.gateway.model.OrderRequest
 import com.hipay.core.gateway.model.Transaction
@@ -65,7 +64,6 @@ public class GatewayClient internal constructor(
     private val http = HipayHttpClient(config, engine)
 
     /** Creates an order (POST `{gateway-v1}/order`) and returns the resulting transaction. */
-    @OptIn(HiPayExperimentalApi::class)
     @Throws(HiPayException::class, CancellationException::class)
     public suspend fun requestNewOrder(order: OrderRequest, signature: String? = null): Transaction {
         val requestedAt = utcTimestamp()

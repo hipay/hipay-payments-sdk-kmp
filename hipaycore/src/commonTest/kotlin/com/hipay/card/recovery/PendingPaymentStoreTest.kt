@@ -1,19 +1,19 @@
 package com.hipay.card.recovery
 
 import com.hipay.card.store.RawSecureStore
+import com.hipay.card.store.StrictRawSecureStore
 import com.hipay.core.Environment
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
 import com.hipay.core.HiPayConfig
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.TransactionState
+import com.hipay.core.monitoring.HiPayInternalApi
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-@OptIn(HiPayExperimentalApi::class)
 class PendingPaymentStoreTest {
 
     private val hour = 60L * 60 * 1000
@@ -187,6 +187,20 @@ class PendingPaymentStoreTest {
         assertTrue(entry.isAuthorization)
     }
 
+    // A store that tells "absent" from "unreadable": only the strict read throws on the latter.
+    @OptIn(HiPayInternalApi::class)
+    @Test
+    fun theStrictReadUsesTheStoresOwnStrictRead() {
+        val unreadable = object : StrictRawSecureStore {
+            override fun read(): String? = null
+            override fun readOrThrow(): String? = error("keychain read failed (status -25308)")
+            override fun write(value: String) = Unit
+            override fun clear() = Unit
+        }
+        assertTrue(store(unreadable).unresolvedPayments().isEmpty())
+        assertFailsWith<IllegalStateException> { store(unreadable).unresolvedPaymentsOrThrow() }
+    }
+
     @Test
     fun theStrictReadThrowsWhenStorageCannotBeRead() {
         assertFailsWith<RuntimeException> { store(FakeRawSecureStore(failRead = true)).unresolvedPaymentsOrThrow() }
@@ -245,10 +259,20 @@ class PendingPaymentStoreTest {
 
     @Test
     fun theStoredPayloadCarriesNoCardData() {
+        listOf(false, true).forEach { authorization -> assertNoCardData(authorization) }
+    }
+
+    // A sale and an authorization leave the same fields, and nothing that could rebuild a payment.
+    private fun assertNoCardData(authorization: Boolean) {
         val raw = FakeRawSecureStore()
         val store = store(raw)
-        store.record("ORDER-1", "10.00", "EUR", authorization = true)
-        store.complete("ORDER-1", "800000000001", TransactionState.COMPLETED, "116")
+        if (authorization) {
+            store.record("ORDER-1", "10.00", "EUR", authorization = true)
+            store.complete("ORDER-1", "800000000001", TransactionState.COMPLETED, "116")
+        } else {
+            store.record("ORDER-1", "10.00", "EUR")
+            store.complete("ORDER-1", "800000000001", TransactionState.COMPLETED)
+        }
 
         val blob = raw.blob!!
         listOf("pan", "cvc", "cvv", "token", "holder", "card", "signature").forEach { forbidden ->

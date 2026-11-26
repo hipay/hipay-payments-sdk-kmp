@@ -1,7 +1,6 @@
 // PCI: com.hipay.card path — NEVER log here.
 package com.hipay.card.authorization
 
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.Transaction
 
 /**
@@ -12,7 +11,6 @@ import com.hipay.core.gateway.model.Transaction
  * order's response was lost; reconcile by your own order id then. [transaction] is the final state,
  * `completed` with status `116` once authorized.
  */
-@HiPayExperimentalApi
 public class HiPayAuthorization(
     public val token: String,
     public val transactionReference: String?,

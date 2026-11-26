@@ -15,12 +15,16 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Base64
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /**
- * Measures what the gateway reports for an authorization-only order, then after a capture, and whether
- * the order signature authenticates the read. Opt-in: `-Phipay.stage.probe=true`. Writes its findings
- * to `hipaycore/build/stage-probe/authorization.txt`; asserts nothing, the reading is the deliverable.
- * Credentials come from the git-ignored `.hipay_stage_env` and are never printed.
+ * A real authorization on stage: the order must answer `116`, and the HS-signed read by the merchant
+ * order id must find it. Then records what the gateway reports after a capture placed with private
+ * credentials, as a merchant backend would (test-only: the SDK never holds them). Opt-in:
+ * `-Phipay.stage.probe=true`, skipped otherwise. Writes its findings to
+ * `hipaycore/build/stage-probe/authorization.txt`. Credentials come from the git-ignored
+ * `.hipay_stage_env` and are never printed.
  */
 class RealStageAuthorizationProbeTest {
 
@@ -34,10 +38,11 @@ class RealStageAuthorizationProbeTest {
     @Test
     fun authorizationThenCaptureStatuses() {
         if (System.getProperty(PROBE_FLAG) != "true") return
-        val env = loadStageEnv() ?: return
-        val username = env["HIPAY_STAGE_USERNAME"] ?: return
-        val password = env["HIPAY_STAGE_PASSWORD"] ?: return
-        val passphrase = env["HIPAY_STAGE_PASSPHRASE"] ?: return
+        // Opted in: missing credentials fail the run rather than pass it silently.
+        val env = assertNotNull(loadStageEnv(), "no .hipay_stage_env found")
+        val username = assertNotNull(env["HIPAY_STAGE_USERNAME"], "HIPAY_STAGE_USERNAME missing")
+        val password = assertNotNull(env["HIPAY_STAGE_PASSWORD"], "HIPAY_STAGE_PASSWORD missing")
+        val passphrase = assertNotNull(env["HIPAY_STAGE_PASSPHRASE"], "HIPAY_STAGE_PASSPHRASE missing")
         val config = HiPayConfig(username, password, Environment.STAGE)
 
         val orderId = "TEST-KMP-AUTH-${System.currentTimeMillis()}"
@@ -75,7 +80,11 @@ class RealStageAuthorizationProbeTest {
                 signature = signature,
             )
             note("order: state=${tx.stateRaw} status=${tx.status} authorized=${tx.authorizedAmount} captured=${tx.capturedAmount}")
-            val reference = tx.transactionReference ?: run { note("order: no reference, stop"); return@runBlocking }
+            assertEquals("116", tx.status, "a real authorization answers 116")
+            val reference = assertNotNull(tx.transactionReference, "the order answered with a reference")
+            val found = GatewayClient(config).getTransactionByOrderId(orderId, signature)
+            assertEquals(reference, found.transactionReference, "the HS-signed read by order id finds it")
+            assertEquals("116", found.status)
 
             read("read by reference, signed") { GatewayClient(config).getTransaction(reference, signature) }
             read("read by orderId, signed") { GatewayClient(config).getTransactionByOrderId(orderId, signature) }

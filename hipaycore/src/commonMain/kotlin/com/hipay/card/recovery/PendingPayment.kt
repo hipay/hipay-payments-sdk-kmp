@@ -4,9 +4,9 @@ package com.hipay.card.recovery
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.Transaction
 import com.hipay.core.gateway.model.TransactionState
+import com.hipay.core.monitoring.HiPayInternalApi
 
 /**
  * A payment this device launched and that the host has not acknowledged yet.
@@ -33,21 +33,17 @@ public class HiPayPendingPayment(
     public val createdAt: Long,
     public val referenceKnown: Boolean,
 ) {
-    @HiPayExperimentalApi
     public var status: String? = null
         private set
 
-    @HiPayExperimentalApi
     public var isAuthorization: Boolean = false
         private set
 
     // Decided by the store's terminal rule; the default covers an instance built by a host.
-    @HiPayExperimentalApi
     public var isOpen: Boolean = !lastState.isTerminal()
         private set
 
     // A secondary constructor keeps the public one, and its binary signature, unchanged.
-    @OptIn(HiPayExperimentalApi::class)
     internal constructor(
         orderId: String,
         lastState: TransactionState,
@@ -65,7 +61,6 @@ public class HiPayPendingPayment(
     }
 
     // The reference is deliberately absent, and so is anything that could rebuild a payment.
-    @OptIn(HiPayExperimentalApi::class)
     override fun toString(): String =
         "HiPayPendingPayment(orderId=$orderId, lastState=$lastState, status=$status, isOpen=$isOpen, " +
             "amount=$amount $currency, createdAt=$createdAt, referenceKnown=$referenceKnown)"
@@ -102,5 +97,16 @@ internal fun TransactionState.isTerminal(): Boolean =
 @Throws(HiPayException::class)
 public fun indeterminateOrRethrow(failure: HiPayException): Transaction {
     if (failure.code != HiPayErrorCode.NETWORK) throw failure
+    return Transaction.verificationPending(null)
+}
+
+/**
+ * [indeterminateOrRethrow] for an `Authorization` order: a 5xx or an unreadable answer may hide an
+ * order as much as a lost one, so it is indeterminate too. Only a 4xx refusal proves no order.
+ */
+@HiPayInternalApi
+@Throws(HiPayException::class)
+public fun indeterminateAuthorizationOrRethrow(failure: HiPayException): Transaction {
+    if (failure.code != HiPayErrorCode.NETWORK && failure.code != HiPayErrorCode.SERVER) throw failure
     return Transaction.verificationPending(null)
 }

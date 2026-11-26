@@ -2,7 +2,8 @@
 package com.hipay.card.recovery
 
 import com.hipay.card.store.RawSecureStore
-import com.hipay.core.HiPayExperimentalApi
+import com.hipay.card.store.StrictRawSecureStore
+import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.gateway.model.TransactionState
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -113,7 +114,6 @@ public class PendingPaymentStore(
      * Past [MAX_PENDING_PAYMENTS] the oldest entry goes: a payment the host never came back for is
      * worth less than the one being made now.
      */
-    @OptIn(HiPayExperimentalApi::class)
     public fun record(orderId: String, amount: String, currency: String): Boolean =
         record(orderId, amount, currency, authorization = false)
 
@@ -121,7 +121,6 @@ public class PendingPaymentStore(
      * The same, for an order whose [authorization] the host captures itself: such an entry stays open
      * after the gateway answers it, until the capture or the cancellation is seen — see [complete].
      */
-    @HiPayExperimentalApi
     public fun record(orderId: String, amount: String, currency: String, authorization: Boolean): Boolean =
         withPendingPaymentLock {
             val env = load()
@@ -144,7 +143,6 @@ public class PendingPaymentStore(
      * else. Silently does nothing for an unknown [orderId] — a payment the store never saw is not an
      * error, only one it cannot help with.
      */
-    @OptIn(HiPayExperimentalApi::class)
     public fun complete(orderId: String, reference: String?, state: TransactionState): Boolean =
         complete(orderId, reference, state, status = null)
 
@@ -152,7 +150,6 @@ public class PendingPaymentStore(
      * The same, with the gateway [status] the answer carried. Whether the entry is resolved is decided
      * here and nowhere else, by [isResolvedBy], on every path that writes an outcome.
      */
-    @HiPayExperimentalApi
     public fun complete(orderId: String, reference: String?, state: TransactionState, status: String?): Boolean =
         withPendingPaymentLock {
             val env = load()
@@ -189,9 +186,13 @@ public class PendingPaymentStore(
         load(strict = true).payments.sortedByDescending { it.createdAt }.map { it.toPublic() }
     }
 
+    @OptIn(HiPayInternalApi::class)
     private fun load(strict: Boolean = false): PendingPaymentsEnvelope {
-        val blob = (if (strict) raw.read() else runCatching { raw.read() }.getOrNull())
-            ?: return PendingPaymentsEnvelope()
+        val blob = when {
+            !strict -> runCatching { raw.read() }.getOrNull()
+            raw is StrictRawSecureStore -> raw.readOrThrow()
+            else -> raw.read()
+        } ?: return PendingPaymentsEnvelope()
         val env = runCatching { storeJson.decodeFromString(PendingPaymentsEnvelope.serializer(), blob) }
             .getOrNull() ?: return PendingPaymentsEnvelope()
         if (env.version != PENDING_PAYMENTS_VERSION) return PendingPaymentsEnvelope()

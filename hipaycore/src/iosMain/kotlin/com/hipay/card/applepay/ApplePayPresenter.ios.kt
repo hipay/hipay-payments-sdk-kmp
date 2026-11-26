@@ -3,11 +3,13 @@
 
 package com.hipay.card.applepay
 
+import com.hipay.card.recovery.createPendingPaymentStore
 import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
+import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.threeds.defaultThreeDSLauncher
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -83,6 +85,48 @@ public suspend fun runApplePayPayment(
             order = order,
         )
     }
+}
+
+/**
+ * [runApplePayPayment] placing an `Authorization` order your backend captures or cancels with its
+ * private credentials: same sheet, 20 s budget, step-up and single-flight guard. The order and the
+ * configuration are checked first, then the networks the account and the device can pay with are
+ * resolved ([customerCountry] narrows them), so a refused input calls nothing. The order is recorded in
+ * the pending-payment store of the account placing it ([hiPayApplePayAccountConfig]) before it is sent,
+ * and completed with its outcome, so the recovery API follows it. No token is returned: the wallet
+ * token is single-use and the order consumes it.
+ */
+@Throws(HiPayException::class, CancellationException::class)
+public suspend fun authorizeApplePayPayment(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    customerCountry: String? = null,
+): HiPayApplePayAuthorization = withContext(Dispatchers.Main) {
+    order.ensureValid()
+    applePayConfig.ensureValid()
+    val resolvedNetworks = availableNetworks(config, applePayConfig, order.currency, customerCountry)
+    val sheet = applePaySheetRequest(
+        config = applePayConfig,
+        resolvedNetworks = applePayConfig.selectableNetworks(resolvedNetworks),
+        amount = order.amount,
+        currencyCode = order.currency,
+        countryCode = order.countryCode,
+    )
+    val request = buildPaymentRequest(sheet)
+    val result = presentWalletSheet(config, request) { coordinator ->
+        DeferredCaptureAuthorization(
+            coordinator = coordinator,
+            resolver = coordinator.threeDSResolver(applePayConfig, defaultThreeDSLauncher()),
+            applePayConfig = applePayConfig,
+            order = order,
+            recovery = WalletRecovery({
+                @OptIn(HiPayInternalApi::class)
+                createPendingPaymentStore(applePayAccountConfig(config, applePayConfig))
+            }),
+        )
+    }
+    HiPayApplePayAuthorization(result)
 }
 
 /**

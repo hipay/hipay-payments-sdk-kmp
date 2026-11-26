@@ -2,6 +2,7 @@
 package com.hipay.card.store
 
 import com.hipay.core.HiPayConfig
+import com.hipay.core.monitoring.HiPayInternalApi
 
 /**
  * The thin per-platform secure-storage primitive: one namespaced entry holding the serialized
@@ -19,6 +20,17 @@ public interface RawSecureStore {
 
     /** Remove the entry entirely. */
     public fun clear()
+}
+
+/**
+ * A [RawSecureStore] that can tell "absent" from "could not be read": [readOrThrow] throws when the
+ * storage cannot answer, where [read] returns null. The pending-payment store's strict read uses it,
+ * so an unreadable store is never taken for an empty one.
+ */
+@HiPayInternalApi
+public interface StrictRawSecureStore : RawSecureStore {
+    /** The stored blob, null if absent or unusable; throws when the storage cannot be read. */
+    public fun readOrThrow(): String?
 }
 
 /**

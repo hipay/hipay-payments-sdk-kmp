@@ -3,7 +3,6 @@ package com.hipay.card.authorization
 
 import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.core.HiPayException
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.TransactionState
 import com.hipay.core.monitoring.HiPayInternalApi
 import kotlinx.coroutines.CancellationException
@@ -44,11 +43,10 @@ internal fun authorizationPollDelayMillis(beat: Int): Long = when (beat) {
  * Each order has its own schedule. It stops being polled when its entry is resolved, when it is gone
  * (acknowledged), when a read is refused with HTTP 401, or once [AUTHORIZATION_POLL_CAP_MILLIS] have
  * passed since it was recorded. Any other failure is retried on its next beat. An entry left open is
- * closed by `acknowledge()` or by the store's lifetime. [acknowledged] and [refreshNow] keep the list
- * in step with the controller's own `acknowledge()` and `refresh()`.
+ * closed by `acknowledgeAuthorization()` or by the store's lifetime. [acknowledged] and [refreshNow] keep
+ * the list in step with the controller's own `acknowledgeAuthorization()` and `refreshAuthorization()`.
  */
 @HiPayInternalApi
-@HiPayExperimentalApi
 public class AuthorizationPoller(
     private val refresh: suspend (orderId: String, signature: String?) -> HiPayPendingPayment?,
     private val now: () -> Long = ::epochMillis,

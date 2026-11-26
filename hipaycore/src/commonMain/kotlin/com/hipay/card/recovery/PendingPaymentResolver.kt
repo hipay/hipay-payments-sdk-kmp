@@ -3,7 +3,6 @@ package com.hipay.card.recovery
 
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayException
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.GatewayClient
 import com.hipay.core.monitoring.HiPayInternalApi
 import kotlin.coroutines.cancellation.CancellationException
@@ -65,7 +64,6 @@ public class PendingPaymentResolver internal constructor(
     public suspend fun refreshTracked(orderId: String, signature: String?): HiPayPendingPayment? =
         refresh(orderId, signature, strict = true)
 
-    @OptIn(HiPayExperimentalApi::class)
     private suspend fun refresh(orderId: String, signature: String?, strict: Boolean): HiPayPendingPayment? {
         fun entries() = if (strict) store.unresolvedPaymentsOrThrow() else store.unresolvedPayments()
         entries().firstOrNull { it.orderId == orderId } ?: return null

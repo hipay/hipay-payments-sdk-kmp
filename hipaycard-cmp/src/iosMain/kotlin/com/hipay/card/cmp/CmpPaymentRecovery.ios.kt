@@ -1,4 +1,6 @@
 // PCI: com.hipay.card path — never log here.
+@file:OptIn(com.hipay.core.monitoring.HiPayInternalApi::class)
+
 package com.hipay.card.cmp
 
 import androidx.compose.runtime.Composable

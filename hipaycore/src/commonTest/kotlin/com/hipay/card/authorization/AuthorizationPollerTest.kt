@@ -3,7 +3,6 @@ package com.hipay.card.authorization
 import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.Transaction
 import com.hipay.core.gateway.model.TransactionState
 import com.hipay.core.monitoring.HiPayInternalApi
@@ -18,7 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-@OptIn(HiPayInternalApi::class, HiPayExperimentalApi::class, ExperimentalCoroutinesApi::class)
+@OptIn(HiPayInternalApi::class, ExperimentalCoroutinesApi::class)
 class AuthorizationPollerTest {
 
     private fun entry(

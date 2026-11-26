@@ -3,6 +3,7 @@ package com.hipay.card.recovery
 
 import com.hipay.card.store.IosSecureCardStore
 import com.hipay.core.HiPayConfig
+import com.hipay.core.monitoring.HiPayInternalApi
 import platform.Foundation.NSDate
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.timeIntervalSince1970
@@ -20,12 +21,15 @@ private const val PENDING_PAYMENTS_LAUNCHED_KEY = "com.hipay.pendingpayments.lau
  * also wipe the payer's saved cards when an app upgrades from a version that already armed their flag.
  *
  * [IosSecureCardStore.clear] throws on an unexpected Keychain status, so the guard below is real.
+ * Shared by the CMP card controller, the recovery API and the Apple Pay authorization.
  */
+@HiPayInternalApi
 public fun createPendingPaymentStore(
     config: HiPayConfig,
     pendingTtlMillis: Long = DEFAULT_PENDING_PAYMENT_TTL_MILLIS,
     resolvedTtlMillis: Long = DEFAULT_RESOLVED_PAYMENT_TTL_MILLIS,
 ): PendingPaymentStore {
+    @OptIn(HiPayInternalApi::class)
     val raw = IosSecureCardStore(pendingPaymentNamespace(config))
     val defaults = NSUserDefaults.standardUserDefaults
     if (!defaults.boolForKey(PENDING_PAYMENTS_LAUNCHED_KEY)) {
