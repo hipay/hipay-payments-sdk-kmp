@@ -10,7 +10,6 @@ import com.hipay.card.style.HiPayCardEntryStyle
 import com.hipay.card.store.SavedCardOutcome
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.CustomerInfo
 import com.hipay.card.PaymentPhase
 import com.hipay.core.gateway.model.OrderOptions
@@ -153,7 +152,6 @@ expect class HiPayCardController(
      * the response was lost: reconcile by [orderId]) and the final [Transaction]. The order is then
      * followed in [authorizations] while [HiPayCardEntry] is on screen.
      */
-    @HiPayExperimentalApi
     suspend fun authorize(
         orderId: String,
         amount: String,
@@ -174,28 +172,25 @@ expect class HiPayCardController(
      * The authorizations this controller placed, newest first. Polled while [HiPayCardEntry] is on
      * screen, for ten minutes at most, until captured, cancelled or acknowledged; a `401` stops it.
      */
-    @HiPayExperimentalApi
     val authorizations: StateFlow<List<HiPayPendingPayment>>
 
     /** Follows [authorizations] until cancelled; [HiPayCardEntry] calls it while on screen. Single-flight. */
-    @HiPayExperimentalApi
     suspend fun pollAuthorizations()
 
     /**
-     * Acknowledges [orderId] in the recovery store and drops it from [authorizations] at once. Returns
-     * whether a store entry was removed. After a process restart, use `HiPayPaymentRecovery` instead.
+     * Tells the SDK you have recorded the outcome of [orderId]: its entry leaves the recovery store and
+     * [authorizations] at once. Returns `true` if an entry was removed, `false` if there was none.
+     * After a process restart, use `HiPayPaymentRecovery` instead.
      */
-    @HiPayExperimentalApi
-    suspend fun acknowledge(orderId: String): Boolean
+    suspend fun acknowledgeAuthorization(orderId: String): Boolean
 
     /**
      * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
-     * [authorizations] at once. Null for an order this controller did not authorize, or whose entry is
-     * gone. Throws on a refused or failed read, as `refreshPayment` does, and when the recovery store could not
-     * record the order.
+     * [authorizations] at once. A closed entry never reopens, but its final status may change (e.g.
+     * `119` to `118`). Null for an order this controller did not authorize. Throws when the read fails
+     * or is refused (`401`).
      */
-    @HiPayExperimentalApi
-    suspend fun refresh(orderId: String): HiPayPendingPayment?
+    suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment?
 
     /**
      * Result of the most recent `pay(saveCard = true)` save attempt (observable), for the host to

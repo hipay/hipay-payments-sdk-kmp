@@ -1,4 +1,4 @@
-// A HiPayPendingPayment can only be built inside the core: its constructor is internal there.
+// A HiPayPendingPayment and a HiPayException can only be built inside the core: their constructors are internal.
 @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 
 package com.hipay.card
@@ -12,7 +12,8 @@ import com.hipay.card.store.SavedCard
 import com.hipay.card.store.createSecureCardStore
 import com.hipay.core.Environment
 import com.hipay.core.HiPayConfig
-import com.hipay.core.HiPayExperimentalApi
+import com.hipay.core.HiPayErrorCode
+import com.hipay.core.HiPayException
 import com.hipay.core.gateway.model.TransactionState
 import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.gateway.model.Operation
@@ -23,6 +24,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.fail
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,7 +35,7 @@ import org.junit.runner.RunWith
  * `authorize()` on the native controller, mirroring the CMP controller's suite so
  * the two cannot drift. No network: the vault and the order go through the controller's test seams.
  */
-@OptIn(HiPayExperimentalApi::class, HiPayInternalApi::class)
+@OptIn(HiPayInternalApi::class)
 @RunWith(AndroidJUnit4::class)
 class AuthorizeControllerTest {
 
@@ -162,11 +165,11 @@ class AuthorizeControllerTest {
             controller.refreshResolver = { orderId, _ -> captured(orderId) }
             runBlocking {
                 controller.authorize(orderId = "AUTH-ACK", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
-                controller.refresh("AUTH-ACK")
+                controller.refreshAuthorization("AUTH-ACK")
             }
             assertFalse(controller.authorizations.value.single().isOpen)
 
-            assertTrue(runBlocking { controller.acknowledge("AUTH-ACK") })
+            assertTrue(runBlocking { controller.acknowledgeAuthorization("AUTH-ACK") })
 
             assertTrue(controller.authorizations.value.isEmpty())
             val left = runBlocking { hiPayPaymentRecovery(context, config).unresolvedPayments() }
@@ -187,7 +190,7 @@ class AuthorizeControllerTest {
                 controller.authorize(
                     orderId = "AUTH-REF", amount = "1.00", description = "d", redirectScheme = "hipaydemo", signature = "order-sig",
                 )
-                controller.refresh("AUTH-REF")
+                controller.refreshAuthorization("AUTH-REF")
             }
 
             assertEquals("118", refreshed?.status)
@@ -207,10 +210,217 @@ class AuthorizeControllerTest {
             var reads = 0
             controller.refreshResolver = { orderId, _ -> reads++; captured(orderId) }
 
-            assertEquals(null, runBlocking { controller.refresh("UNKNOWN") })
+            assertEquals(null, runBlocking { controller.refreshAuthorization("UNKNOWN") })
             assertEquals(0, reads)
         } finally {
             controller.dispose()
+        }
+    }
+
+    // The same order as pay(), field for field, but the operation.
+    @Test
+    fun authorizeSendsWhatPaySendsButTheOperation() {
+        val controller = newCardController()
+        try {
+            runBlocking {
+                controller.pay(orderId = "AUTH-F", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                controller.onHolderChange("JANE DOE")
+                controller.onNumberChange("4111111111111111")
+                controller.onExpiryChange("1231")
+                controller.onCvcChange("123")
+                controller.authorize(orderId = "AUTH-F", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+            }
+            val (sale, authorization) = orders
+            assertEquals(Operation.SALE, sale.operation)
+            assertEquals(Operation.AUTHORIZATION, authorization.operation)
+            listOf<(OrderRequest) -> Any?>(
+                { it.orderId }, { it.amount }, { it.currency }, { it.cardToken }, { it.eci },
+                { it.authenticationIndicator }, { it.paymentProduct }, { it.oneClick },
+            ).forEach { field -> assertEquals(field(sale), field(authorization)) }
+        } finally {
+            controller.dispose()
+        }
+    }
+
+    // A lost or 5xx order response: no exception, pending, no reference, and the order is followed.
+    @Test
+    fun aLostOrFailedOrderResponseIsPendingAndFollowed() {
+        listOf(HiPayErrorCode.NETWORK to null, HiPayErrorCode.SERVER to 503).forEach { (code, status) ->
+            val controller = newCardController()
+            try {
+                controller.orderResolver = { _, _ -> throw HiPayException(code, "no answer", httpStatus = status) }
+                val result = runBlocking {
+                    controller.authorize(orderId = "AUTH-LOST", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                }
+                assertEquals(TransactionState.PENDING, result.transaction.state)
+                assertNull(result.transactionReference)
+                assertTrue(controller.authorizations.value.single().isOpen)
+            } finally {
+                controller.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun saveCardTokenizesMultiUseAndANewCardSingleUse() {
+        val vaulted = mutableListOf<Boolean>()
+        listOf(false, true).forEach { save ->
+            val controller = newCardController()
+            try {
+                controller.tokenResolver = { multiUse -> vaulted += multiUse; token }
+                runBlocking {
+                    controller.authorize(
+                        orderId = "AUTH-S$save", amount = "1.00", description = "d", redirectScheme = "hipaydemo", saveCard = save,
+                    )
+                }
+            } finally {
+                controller.dispose()
+            }
+        }
+        assertEquals(listOf(false, true), vaulted)
+    }
+
+    // A second authorize() while a payment is in flight is refused, and places no order.
+    @Test
+    fun anAuthorizeIsRefusedWhileAPaymentIsInFlight() {
+        val controller = newCardController()
+        try {
+            controller.orderResolver = { order, _ ->
+                orders += order
+                try {
+                    controller.authorize(orderId = "AUTH-2ND", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                    fail("a second call must be refused")
+                } catch (_: IllegalStateException) {
+                }
+                Transaction("completed")
+            }
+            runBlocking { controller.pay(orderId = "SALE-1", amount = "1.00", description = "d", redirectScheme = "hipaydemo") }
+            assertEquals(1, orders.size)
+        } finally {
+            controller.dispose()
+        }
+    }
+
+
+    private fun HiPayCardEntryController.reEnterCard() {
+        onHolderChange("JANE DOE")
+        onNumberChange("4111111111111111")
+        onExpiryChange("1231")
+        onCvcChange("123")
+    }
+
+    // A challenge resolves for authorize() exactly as for pay(), on the same simulated answers.
+    @Test
+    fun threeDSOutcomesMatchPay() {
+        val forwarding = Transaction("forwarding", status = "140", transactionReference = "800000000001", forwardUrl = "https://3ds.example")
+        val accept = "hipaydemo://hipay-payments/gateway/orders/AUTH-3DS/accept"
+        val cases = listOf(
+            Triple(accept, Transaction("completed", status = "116", transactionReference = "800000000001"), TransactionState.COMPLETED),
+            Triple(null, Transaction("forwarding", transactionReference = "800000000001"), TransactionState.FORWARDING),
+            Triple(accept, Transaction("declined", status = "113", transactionReference = "800000000001"), TransactionState.DECLINED),
+            Triple(accept, null, TransactionState.PENDING),
+        )
+        cases.forEach { (callback, read, expected) ->
+            fun challenged() = newCardController().apply {
+                orderResolver = { order, _ -> orders += order; forwarding }
+                challengeResolver = { callback }
+                transactionResolver = { _, _ -> read ?: throw IllegalStateException("unreadable") }
+            }
+            val sale = challenged()
+            val authorizing = challenged()
+            try {
+                val paid = runBlocking { sale.pay(orderId = "SALE-3DS", amount = "1.00", description = "d", redirectScheme = "hipaydemo") }
+                val authorized = runBlocking {
+                    authorizing.authorize(orderId = "AUTH-3DS", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                }
+                assertEquals(expected, paid.state)
+                assertEquals(paid.state, authorized.transaction.state)
+                assertEquals(paid.status, authorized.transaction.status)
+            } finally {
+                sale.dispose()
+                authorizing.dispose()
+            }
+        }
+    }
+
+    // A refusal proves no order exists: thrown, not followed, and its store entry removed.
+    @Test
+    fun aRefusedAuthorizationIsNeitherFollowedNorKept() {
+        listOf(
+            HiPayException(HiPayErrorCode.API, "refused", httpStatus = 400, apiCode = 1000),
+            HiPayException(HiPayErrorCode.CARD_NO_LONGER_VALID, "gone"),
+        ).forEach { refusal ->
+            val controller = newCardController()
+            try {
+                controller.orderResolver = { _, _ -> throw refusal }
+                val thrown = runCatching {
+                    runBlocking {
+                        controller.authorize(orderId = "AUTH-REFUSED", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                    }
+                }.exceptionOrNull()
+                assertTrue(thrown is HiPayException)
+                assertTrue(controller.authorizations.value.isEmpty())
+                assertFalse(controller.isProcessing)
+                val left = runBlocking { hiPayPaymentRecovery(context, config).unresolvedPayments() }
+                assertTrue(left.none { it.orderId == "AUTH-REFUSED" })
+            } finally {
+                controller.dispose()
+            }
+        }
+    }
+
+    // pay() keeps its own rule: a 5xx is an answer, thrown as before.
+    @Test
+    fun aServerErrorOnASaleStillThrows() {
+        val controller = newCardController()
+        try {
+            controller.orderResolver = { _, _ -> throw HiPayException(HiPayErrorCode.SERVER, "boom", httpStatus = 503) }
+            val thrown = runCatching {
+                runBlocking { controller.pay(orderId = "SALE-5XX", amount = "1.00", description = "d", redirectScheme = "hipaydemo") }
+            }.exceptionOrNull()
+            assertEquals(HiPayErrorCode.SERVER, (thrown as HiPayException).code)
+        } finally {
+            controller.dispose()
+        }
+    }
+
+    @Test
+    fun theListIsNewestFirst() {
+        val controller = newCardController()
+        try {
+            runBlocking {
+                controller.authorize(orderId = "AUTH-OLD", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                controller.reEnterCard()
+                controller.authorize(orderId = "AUTH-NEW", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+            }
+            assertEquals(listOf("AUTH-NEW", "AUTH-OLD"), controller.authorizations.value.map { it.orderId })
+        } finally {
+            controller.dispose()
+        }
+    }
+
+    // The CVV is used by the tokenization and kept until it succeeds; a failed one leaves authorize()
+    // exactly where it leaves pay(): every entered field cleared on the way out, the controller free.
+    @Test
+    fun aFailedTokenizationLeavesTheSameStateAsPay() {
+        listOf<suspend HiPayCardEntryController.() -> Unit>(
+            { pay(orderId = "SALE-TOK", amount = "1.00", description = "d", redirectScheme = "hipaydemo") },
+            { authorize(orderId = "AUTH-TOK", amount = "1.00", description = "d", redirectScheme = "hipaydemo") },
+        ).forEach { call ->
+            val controller = newCardController()
+            try {
+                var cvcAtTokenization: String? = null
+                controller.tokenResolver = { cvcAtTokenization = controller.cvc; throw IllegalStateException("vault unreachable") }
+                val thrown = runCatching { runBlocking { controller.call() } }.exceptionOrNull()
+                assertTrue(thrown is IllegalStateException)
+                assertEquals("123", cvcAtTokenization)
+                assertEquals("", controller.cvc)
+                assertFalse(controller.isProcessing)
+                assertTrue(orders.isEmpty())
+                assertTrue(controller.authorizations.value.isEmpty())
+            } finally {
+                controller.dispose()
+            }
         }
     }
 }

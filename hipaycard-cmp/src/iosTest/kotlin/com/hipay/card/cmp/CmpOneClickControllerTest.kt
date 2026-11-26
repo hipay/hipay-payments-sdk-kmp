@@ -13,10 +13,13 @@ import com.hipay.card.store.createSecureCardStore
 import com.hipay.core.Environment
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayException
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.Operation
 import com.hipay.core.gateway.model.OrderRequest
 import com.hipay.core.gateway.model.Transaction
+import com.hipay.card.model.CardInfo
+import com.hipay.card.model.CardToken
+import com.hipay.card.store.SavedCardOutcome
+import com.hipay.card.validation.CardNetwork
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -389,7 +392,6 @@ class CmpOneClickControllerTest {
 
     // ---- Advanced mode on the one-click branch ----
 
-    @OptIn(HiPayExperimentalApi::class)
     @Test
     fun authorize_withASelectedCard_authorizesTheStoredToken_andRecordsAnOpenEntry() = runBlocking {
         seedCard()
@@ -416,5 +418,57 @@ class CmpOneClickControllerTest {
         assertTrue(entry.isOpen)
         assertTrue(entry.isAuthorization)
         assertFalse(createPendingPaymentStore(config).unresolvedPayments().single().toString().contains(card.token))
+    }
+
+    private fun newCardController(answer: Transaction, vaulted: MutableList<Boolean>) =
+        CmpCardController(config, oneClickEnabled = true).apply {
+            cardInfoResolver = { CardInfo() }
+            accountNetworksResolver = { setOf(CardNetwork.VISA) }
+            tokenResolver = { multiUse ->
+                vaulted += multiUse
+                CardToken(token = "r".repeat(64), multiUse = 1, brand = "VISA", pan = "411111xxxxxx1111",
+                    cardExpiryMonth = "12", cardExpiryYear = "2031", cardHolder = "JANE DOE")
+            }
+            orderResolver = { _, _ -> answer }
+            onHolderChange("JANE DOE")
+            onNumberChange("4111111111111111")
+            onExpiryChange("1231")
+            onCvcChange("123")
+        }
+
+    // saveCard: a reusable token, and the card is saved only once the authorization is accepted.
+    @Test
+    fun authorize_saveCard_savesOnlyAnAcceptedAuthorization_andReturnsTheSavedToken() = runBlocking {
+        val vaulted = mutableListOf<Boolean>()
+        val declined = newCardController(Transaction("declined", status = "113"), vaulted)
+        declined.authorize(orderId = "SAVE-1", amount = "5.00", description = "d", redirectScheme = "hipaydemo", saveCard = true)
+        assertTrue(createSecureCardStore(config).list().isEmpty(), "a refused authorization saves nothing")
+
+        val accepted = newCardController(Transaction("completed", status = "116", transactionReference = "800000000001"), vaulted)
+        val result = accepted.authorize(orderId = "SAVE-2", amount = "5.00", description = "d", redirectScheme = "hipaydemo", saveCard = true)
+
+        assertEquals(listOf(true, true), vaulted)
+        assertEquals(SavedCardOutcome.SAVED, accepted.lastSaveOutcome)
+        val saved = createSecureCardStore(config).list().single()
+        assertEquals(saved.token, result.token, "the token returned is the saved card's")
+    }
+
+    // A selected saved card: no tokenization, its stored token, and saveCard ignored.
+    @Test
+    fun authorize_withASelectedCard_ignoresSaveCard() = runBlocking {
+        seedCard()
+        val c = CmpCardController(config, oneClickEnabled = true)
+        c.refreshSavedCards()
+        val card = assertNotNull(c.selectedSavedCard)
+        var tokenized = false
+        c.tokenResolver = { tokenized = true; fail("no tokenization on the one-click branch") }
+        c.orderResolver = { _, _ -> Transaction("completed", status = "116", transactionReference = "800000000001") }
+
+        val result = c.authorize(orderId = "OC-AUTH-2", amount = "5.00", description = "d", redirectScheme = "hipaydemo", saveCard = true)
+
+        assertFalse(tokenized)
+        assertEquals(card.token, result.token)
+        assertEquals(1, createSecureCardStore(config).list().size, "nothing new saved")
+        assertNull(c.lastSaveOutcome)
     }
 }

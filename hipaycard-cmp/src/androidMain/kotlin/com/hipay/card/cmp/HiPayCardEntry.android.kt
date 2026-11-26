@@ -11,7 +11,6 @@ import com.hipay.card.store.SavedCardOutcome
 import com.hipay.card.style.HiPayCardEntryStyle
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.CustomerInfo
 import com.hipay.card.PaymentPhase
 import com.hipay.core.gateway.model.OrderOptions
@@ -126,7 +125,6 @@ actual class HiPayCardController actual constructor(
         options = options,
     )
 
-    @HiPayExperimentalApi
     actual suspend fun authorize(
         orderId: String,
         amount: String,
@@ -157,17 +155,15 @@ actual class HiPayCardController actual constructor(
         options = options,
     )
 
-    @HiPayExperimentalApi
     actual val authorizations: StateFlow<List<HiPayPendingPayment>> get() = delegate.authorizations
 
-    @HiPayExperimentalApi
     actual suspend fun pollAuthorizations() = delegate.pollAuthorizations()
 
-    @HiPayExperimentalApi
-    actual suspend fun acknowledge(orderId: String): Boolean = delegate.acknowledge(orderId)
+    actual suspend fun acknowledgeAuthorization(orderId: String): Boolean = delegate.acknowledgeAuthorization(orderId)
 
-    @HiPayExperimentalApi
-    actual suspend fun refresh(orderId: String): HiPayPendingPayment? = delegate.refresh(orderId)
+    actual suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment? = delegate.refreshAuthorization(orderId)
+
+
 
     actual val paymentPhase: PaymentPhase? get() = delegate.paymentPhase
 
@@ -188,7 +184,6 @@ actual fun HiPayCardEntry(
     style: HiPayCardEntryStyle,
 ) {
     // Authorizations are followed only while the card view is on screen.
-    @OptIn(HiPayExperimentalApi::class)
     LaunchedEffect(controller) { controller.pollAuthorizations() }
     // The native renderer applies the shared style, so this delegation inherits the styled look.
     NativeCardEntry(

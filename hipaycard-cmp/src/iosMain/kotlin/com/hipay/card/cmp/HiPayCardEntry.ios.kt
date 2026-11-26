@@ -10,7 +10,6 @@ import com.hipay.card.store.SavedCardOutcome
 import com.hipay.card.style.HiPayCardEntryStyle
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
-import com.hipay.core.HiPayExperimentalApi
 import com.hipay.core.gateway.model.CustomerInfo
 import com.hipay.card.PaymentPhase
 import com.hipay.core.gateway.model.OrderOptions
@@ -122,7 +121,6 @@ actual class HiPayCardController actual constructor(
         options = options,
     )
 
-    @HiPayExperimentalApi
     actual suspend fun authorize(
         orderId: String,
         amount: String,
@@ -153,17 +151,15 @@ actual class HiPayCardController actual constructor(
         options = options,
     )
 
-    @HiPayExperimentalApi
     actual val authorizations: StateFlow<List<HiPayPendingPayment>> get() = impl.authorizations
 
-    @HiPayExperimentalApi
     actual suspend fun pollAuthorizations() = impl.pollAuthorizations()
 
-    @HiPayExperimentalApi
-    actual suspend fun acknowledge(orderId: String): Boolean = impl.acknowledge(orderId)
+    actual suspend fun acknowledgeAuthorization(orderId: String): Boolean = impl.acknowledgeAuthorization(orderId)
 
-    @HiPayExperimentalApi
-    actual suspend fun refresh(orderId: String): HiPayPendingPayment? = impl.refresh(orderId)
+    actual suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment? = impl.refreshAuthorization(orderId)
+
+
 
     actual val paymentPhase: PaymentPhase? get() = impl.paymentPhase
 
@@ -184,7 +180,6 @@ actual fun HiPayCardEntry(
     style: HiPayCardEntryStyle,
 ) {
     // Authorizations are followed only while the card view is on screen.
-    @OptIn(HiPayExperimentalApi::class)
     LaunchedEffect(controller) { controller.pollAuthorizations() }
     CmpCardEntry(
         controller = controller.impl,
