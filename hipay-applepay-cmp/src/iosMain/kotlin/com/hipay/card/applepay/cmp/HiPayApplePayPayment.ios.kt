@@ -6,7 +6,9 @@ import com.hipay.card.applepay.ApplePayPaymentResult
 import com.hipay.card.applepay.ApplePaySubscriptionResult
 import com.hipay.card.applepay.ApplePaySubscriptionTokenResult
 import com.hipay.card.applepay.ApplePayEligibilityState
+import com.hipay.card.applepay.HiPayApplePayAuthorization
 import com.hipay.card.applepay.HiPayApplePayConfig
+import com.hipay.card.applepay.authorizeApplePayPayment
 import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.validation.CardNetwork
 import com.hipay.card.applepay.defaultApplePayDeviceCapability
@@ -48,6 +50,18 @@ public actual suspend fun runHiPayApplePayPayment(
         },
         order = order,
     )
+}
+
+/** Delegates to the shared iOS implementation, which checks the inputs, then resolves the availability. */
+public actual suspend fun authorizeHiPayApplePayPayment(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    customerCountry: String?,
+): HiPayApplePayAuthorization {
+    @OptIn(HiPayInternalApi::class)
+    HiPayIntegrationSurface.declareComposeMultiplatform()
+    return authorizeApplePayPayment(config, applePayConfig, order, customerCountry)
 }
 
 /** Delegates to the shared iOS implementation, which resolves the availability itself. */

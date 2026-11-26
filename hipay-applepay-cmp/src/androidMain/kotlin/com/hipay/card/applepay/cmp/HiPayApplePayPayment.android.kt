@@ -7,6 +7,7 @@ import com.hipay.card.applepay.ApplePayOrder
 import com.hipay.card.applepay.ApplePayPaymentResult
 import com.hipay.card.applepay.ApplePaySubscriptionResult
 import com.hipay.card.applepay.ApplePaySubscriptionTokenResult
+import com.hipay.card.applepay.HiPayApplePayAuthorization
 import com.hipay.card.applepay.HiPayApplePayConfig
 import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.validation.CardNetwork
@@ -22,6 +23,14 @@ public actual suspend fun runHiPayApplePayPayment(
     // Not a HiPayException: its constructor is internal to the core module. Hosts are expected to gate
     // on `hiPayApplePaySupported()`, so reaching this is a programming error, not a payment outcome.
     throw UnsupportedOperationException("Apple Pay is available on iOS only")
+
+/** Apple Pay does not exist on Android, so neither does its authorization. */
+public actual suspend fun authorizeHiPayApplePayPayment(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    customerCountry: String?,
+): HiPayApplePayAuthorization = throw UnsupportedOperationException("Apple Pay is available on iOS only")
 
 /** Apple Pay does not exist on Android, so neither does its subscription. */
 public actual suspend fun runApplePaySubscription(

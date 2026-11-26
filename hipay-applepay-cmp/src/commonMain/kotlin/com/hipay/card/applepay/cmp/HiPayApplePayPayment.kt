@@ -5,6 +5,7 @@ import com.hipay.card.applepay.ApplePayOrder
 import com.hipay.card.applepay.ApplePayPaymentResult
 import com.hipay.card.applepay.ApplePaySubscriptionResult
 import com.hipay.card.applepay.ApplePaySubscriptionTokenResult
+import com.hipay.card.applepay.HiPayApplePayAuthorization
 import com.hipay.card.applepay.HiPayApplePayConfig
 import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.validation.CardNetwork
@@ -30,6 +31,22 @@ public expect suspend fun runHiPayApplePayPayment(
     order: ApplePayOrder,
     customerCountry: String? = null,
 ): ApplePayPaymentResult
+
+/**
+ * [runHiPayApplePayPayment] placing an `Authorization` order your backend captures or cancels with its
+ * private credentials. [ApplePayPaymentResult.Completed] means the gateway finished the order: read the
+ * transaction `status` (`116` = authorized). No token is returned: the wallet token is single-use.
+ * The order is recorded in the pending-payment store of the account that placed it; follow it with
+ * `rememberHiPayPaymentRecovery(hiPayApplePayAccountConfig(config, applePayConfig))` (`hipaycard-cmp`).
+ * On Android this always throws [UnsupportedOperationException].
+ */
+@Throws(HiPayException::class, CancellationException::class)
+public expect suspend fun authorizeHiPayApplePayPayment(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    customerCountry: String? = null,
+): HiPayApplePayAuthorization
 
 /**
  * Enrols the customer in an Apple Pay subscription and places its first payment, a Sale, from a
