@@ -177,6 +177,15 @@ class CmpAuthorizeTest {
     }
 
     @Test
+    fun acknowledgeOfAnUnknownOrderIsFalse() = runTest {
+        val c = controller()
+        c.authorizeOrder()
+
+        assertFalse(c.acknowledgeAuthorization("UNKNOWN"))
+        assertEquals("AUTH-1", recovery.unresolvedPayments().single().orderId, "the other entry stays")
+    }
+
+    @Test
     fun refreshReadsWithTheAuthorizeSignatureAndUpdatesTheListAtOnce() = runTest {
         val c = controller()
         val reads = mutableListOf<Pair<String, String?>>()
@@ -342,15 +351,29 @@ class CmpAuthorizeTest {
         assertTrue(recovery.unresolvedPayments().isEmpty())
     }
 
-    // A record that failed does not count as recorded: a later failure leaves nothing to follow.
+    // A stored token rejected in a 5xx is a refusal, not a lost answer.
     @Test
-    fun aFailedRecordIsNotFollowedOnFailure() = runTest {
+    fun aTokenRejectedWithAServerErrorIsNotFollowed() = runTest {
+        val c = controller()
+        c.orderResolver = { _, _ ->
+            throw HiPayException(HiPayErrorCode.SERVER, "Unknown Token", httpStatus = 500, apiCode = 3040001)
+        }
+
+        assertFailsWith<HiPayException> { c.authorizeOrder() }
+        assertTrue(c.authorizations.value.isEmpty())
+        assertTrue(recovery.unresolvedPayments().isEmpty())
+    }
+
+    // An order sent without a record is still followed on failure; the store cannot answer for it.
+    @Test
+    fun aFailedRecordIsStillFollowedOnFailure() = runTest {
         val c = controller()
         c.recoveryStoreFactory = { error("keychain unavailable") }
         c.orderResolver = { _, _ -> throw IllegalStateException("connection torn down mid-flight") }
 
         assertFailsWith<IllegalStateException> { c.authorizeOrder() }
-        assertTrue(c.authorizations.value.isEmpty())
+        assertEquals("AUTH-1", c.authorizations.value.single().orderId)
+        assertFailsWith<IllegalStateException> { c.refreshAuthorization("AUTH-1") }
         assertFalse(c.isProcessing, "released after a failed authorize")
     }
 

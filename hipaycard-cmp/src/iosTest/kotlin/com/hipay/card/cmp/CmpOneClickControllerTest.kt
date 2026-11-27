@@ -471,4 +471,27 @@ class CmpOneClickControllerTest {
         assertEquals(1, createSecureCardStore(config).list().size, "nothing new saved")
         assertNull(c.lastSaveOutcome)
     }
+
+    // A saved card the gateway rejects in a 5xx: thrown as no longer valid, purged, not followed.
+    @Test
+    fun authorize_withASelectedCard_rejectedInAServerError_purgesTheCard() = runBlocking {
+        seedCard()
+        val c = CmpCardController(config, oneClickEnabled = true)
+        c.refreshSavedCards()
+        assertNotNull(c.selectedSavedCard)
+        c.orderResolver = { _, _ ->
+            throw HiPayException(com.hipay.core.HiPayErrorCode.SERVER, "Unknown Token", httpStatus = 500, apiCode = 3040001)
+        }
+
+        val thrown = try {
+            c.authorize(orderId = "OC-AUTH-GONE", amount = "5.00", description = "d", redirectScheme = "hipaydemo")
+            null
+        } catch (e: HiPayException) {
+            e
+        }
+
+        assertEquals(com.hipay.core.HiPayErrorCode.CARD_NO_LONGER_VALID, assertNotNull(thrown).code)
+        assertTrue(createSecureCardStore(config).list().isEmpty())
+        assertTrue(c.authorizations.value.isEmpty())
+    }
 }

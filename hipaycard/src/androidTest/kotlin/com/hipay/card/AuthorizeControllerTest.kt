@@ -151,6 +151,106 @@ class AuthorizeControllerTest {
         }
     }
 
+    // An order sent without a record is still followed on failure; the store cannot answer for it.
+    @Test
+    fun aFailedRecordIsStillFollowedOnFailure() {
+        val controller = newCardController()
+        try {
+            controller.recoveryStoreFactory = { error("datastore unavailable") }
+            controller.orderResolver = { _, _ -> throw IllegalStateException("connection torn down mid-flight") }
+
+            assertTrue(
+                runCatching {
+                    runBlocking {
+                        controller.authorize(orderId = "AUTH-NOREC", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                    }
+                }.isFailure,
+            )
+
+            assertEquals("AUTH-NOREC", controller.authorizations.value.single().orderId)
+            val read = runCatching { runBlocking { controller.refreshAuthorization("AUTH-NOREC") } }
+            assertTrue(read.exceptionOrNull() is IllegalStateException)
+            assertFalse(controller.isProcessing)
+        } finally {
+            controller.dispose()
+        }
+    }
+
+    // A saved card the gateway rejects in a 5xx: thrown as no longer valid, purged, not followed.
+    @Test
+    fun authorize_withASelectedCard_rejectedInAServerError_purgesTheCard() {
+        val (controller, _) = savedCardController()
+        try {
+            controller.orderResolver = { _, _ ->
+                throw HiPayException(HiPayErrorCode.SERVER, "Unknown Token", httpStatus = 500, apiCode = 3040001)
+            }
+
+            val thrown = runCatching {
+                runBlocking {
+                    controller.authorize(orderId = "AUTH-OC-GONE", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                }
+            }.exceptionOrNull()
+
+            assertEquals(HiPayErrorCode.CARD_NO_LONGER_VALID, (thrown as HiPayException).code)
+            assertTrue(controller.savedCards.isEmpty())
+            assertTrue(controller.authorizations.value.isEmpty())
+        } finally {
+            controller.dispose()
+        }
+    }
+
+    // saveCard: a reusable token, and the card is saved only once the authorization is accepted.
+    @Test
+    fun authorize_saveCard_savesOnlyAnAcceptedAuthorization_andReturnsTheSavedToken() {
+        val reusable = CardToken(
+            token = "r".repeat(64), multiUse = 1, brand = "VISA", pan = "411111xxxxxx1111",
+            cardExpiryMonth = "12", cardExpiryYear = "2031", cardHolder = "JANE DOE",
+        )
+        fun authorizeSaving(orderId: String, answer: Transaction): Pair<HiPayCardEntryController, String> {
+            val controller = newCardController()
+            controller.tokenResolver = { reusable }
+            controller.orderResolver = { _, _ -> answer }
+            val result = runBlocking {
+                controller.authorize(orderId = orderId, amount = "1.00", description = "d", redirectScheme = "hipaydemo", saveCard = true)
+            }
+            return controller to result.token
+        }
+        val (declined, _) = authorizeSaving("SAVE-1", Transaction("declined", status = "113"))
+        declined.dispose()
+        assertTrue(runBlocking(Dispatchers.IO) { createSecureCardStore(context, config).list() }.isEmpty())
+
+        val (accepted, token) = authorizeSaving("SAVE-2", Transaction("completed", status = "116", transactionReference = "800000000001"))
+        try {
+            assertEquals(com.hipay.card.store.SavedCardOutcome.SAVED, accepted.lastSaveOutcome)
+            val saved = runBlocking(Dispatchers.IO) { createSecureCardStore(context, config).list() }.single()
+            assertEquals(saved.token, token)
+        } finally {
+            accepted.dispose()
+        }
+    }
+
+    // A selected saved card: no tokenization, and saveCard ignored.
+    @Test
+    fun authorize_withASelectedCard_ignoresSaveCard() {
+        val (controller, card) = savedCardController()
+        try {
+            var tokenized = false
+            controller.tokenResolver = { tokenized = true; token }
+            controller.orderResolver = { _, _ -> Transaction("completed", status = "116", transactionReference = "800000000001") }
+
+            val result = runBlocking {
+                controller.authorize(orderId = "AUTH-OC-SAVE", amount = "1.00", description = "d", redirectScheme = "hipaydemo", saveCard = true)
+            }
+
+            assertFalse(tokenized)
+            assertEquals(card.token, result.token)
+            assertEquals(1, runBlocking(Dispatchers.IO) { createSecureCardStore(context, config).list() }.size)
+            assertNull(controller.lastSaveOutcome)
+        } finally {
+            controller.dispose()
+        }
+    }
+
     // ---- acknowledge() / refresh() keep the list in step ----
 
     private fun captured(orderId: String) = com.hipay.card.recovery.HiPayPendingPayment(
@@ -349,6 +449,7 @@ class AuthorizeControllerTest {
         listOf(
             HiPayException(HiPayErrorCode.API, "refused", httpStatus = 400, apiCode = 1000),
             HiPayException(HiPayErrorCode.CARD_NO_LONGER_VALID, "gone"),
+            HiPayException(HiPayErrorCode.SERVER, "Unknown Token", httpStatus = 500, apiCode = 3040001),
         ).forEach { refusal ->
             val controller = newCardController()
             try {
