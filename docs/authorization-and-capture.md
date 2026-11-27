@@ -63,8 +63,8 @@ token, use the Apple Pay subscription flows. On Android the function throws
 `UnsupportedOperationException`.
 
 The order is recorded in the recovery store of the account that placed it: follow it with the
-recovery API on that account, `hiPayApplePayAccountConfig(config, applePayConfig)` in Kotlin, or a
-`HiPayConfiguration` built on your `applePayUsername` in Swift when you set one.
+recovery API on that account, `hiPayApplePayAccountConfig(config, applePayConfig)` in Kotlin,
+`applePay.recoveryConfiguration(for: configuration)` in Swift.
 
 ## Capture and cancel
 
