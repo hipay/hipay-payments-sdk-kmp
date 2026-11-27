@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.hipay.core.HiPayConfig
+import com.hipay.core.monitoring.HiPayInternalApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -52,31 +53,38 @@ private val keyLock = Any()
  * self-heals to "no saved cards" — a host app can additionally exclude the DataStore file from its
  * `dataExtractionRules` (a library cannot set app-level backup rules; see the README security notes).
  *
- * Failure handling on read is two-tier, never throws, never logs:
+ * Failure handling on read is two-tier, never logs:
  *  - unusable key (invalidated) or tampered ciphertext → wipe the entry + key so the next write
  *    re-keys cleanly;
  *  - dead entry (malformed blob, or the key is gone — e.g. a restored backup) → purge the entry;
- *  - transient storage failure → null WITHOUT wiping (the data may still be intact).
+ *  - transient storage failure → null WITHOUT wiping (the data may still be intact); [readOrThrow]
+ *    rethrows it instead, so a strict reader never takes it for an empty store.
  *
  * DataStore is async; this synchronous [RawSecureStore] bridges via a bounded
  * `runBlocking(Dispatchers.IO)` — call the store OFF the main thread (the factory enforces it at
  * assembly; the controller confines it after that). Not thread-safe.
  */
+@OptIn(HiPayInternalApi::class)
 internal class AndroidSecureCardStore(
     context: Context,
     namespace: String,
-) : RawSecureStore {
+) : StrictRawSecureStore {
 
     private val appContext = context.applicationContext
     private val entryKey = stringPreferencesKey(namespace)
     private val keyAlias = KEY_ALIAS_PREFIX + namespace
 
-    override fun read(): String? {
+    override fun read(): String? = readBlob(strict = false)
+
+    override fun readOrThrow(): String? = readBlob(strict = true)
+
+    private fun readBlob(strict: Boolean): String? {
         val stored = try {
             runBlocking(Dispatchers.IO) {
                 withTimeout(IO_TIMEOUT_MS) { appContext.savedCardsDataStore.data.first()[entryKey] }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (strict) throw e
             return null // transient storage failure — keep the entry, behave as empty
         } ?: return null
         return try {
@@ -90,7 +98,8 @@ internal class AndroidSecureCardStore(
             runCatching { clear() }
             deleteKey()
             null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (strict) throw e
             null // transient — keep the entry
         }
     }

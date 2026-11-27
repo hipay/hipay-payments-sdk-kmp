@@ -114,6 +114,7 @@ public class PendingPaymentStore(
      * Past [MAX_PENDING_PAYMENTS] the oldest entry goes: a payment the host never came back for is
      * worth less than the one being made now.
      */
+    @OptIn(HiPayInternalApi::class)
     public fun record(orderId: String, amount: String, currency: String): Boolean =
         record(orderId, amount, currency, authorization = false)
 
@@ -121,6 +122,7 @@ public class PendingPaymentStore(
      * The same, for an order whose [authorization] the host captures itself: such an entry stays open
      * after the gateway answers it, until the capture or the cancellation is seen — see [complete].
      */
+    @HiPayInternalApi
     public fun record(orderId: String, amount: String, currency: String, authorization: Boolean): Boolean =
         withPendingPaymentLock {
             val env = load()
@@ -143,6 +145,7 @@ public class PendingPaymentStore(
      * else. Silently does nothing for an unknown [orderId] — a payment the store never saw is not an
      * error, only one it cannot help with.
      */
+    @OptIn(HiPayInternalApi::class)
     public fun complete(orderId: String, reference: String?, state: TransactionState): Boolean =
         complete(orderId, reference, state, status = null)
 
@@ -150,6 +153,7 @@ public class PendingPaymentStore(
      * The same, with the gateway [status] the answer carried. Whether the entry is resolved is decided
      * here and nowhere else, by [isResolvedBy], on every path that writes an outcome.
      */
+    @HiPayInternalApi
     public fun complete(orderId: String, reference: String?, state: TransactionState, status: String?): Boolean =
         withPendingPaymentLock {
             val env = load()

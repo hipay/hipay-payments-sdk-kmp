@@ -12,10 +12,7 @@ import com.hipay.core.monitoring.HiPayInternalApi
  * @param resolvedTtlMillis how long a resolved payment is kept.
  * @return the store.
  */
-@Deprecated(
-    "Follow payments through the recovery API instead",
-    ReplaceWith("rememberHiPayPaymentRecovery(config)", "com.hipay.card.cmp.rememberHiPayPaymentRecovery"),
-)
+@Deprecated("Follow payments with rememberHiPayPaymentRecovery instead")
 @OptIn(HiPayInternalApi::class)
 public fun createPendingPaymentStore(
     config: HiPayConfig,

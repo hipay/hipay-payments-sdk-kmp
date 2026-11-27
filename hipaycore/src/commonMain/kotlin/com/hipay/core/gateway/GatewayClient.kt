@@ -15,6 +15,7 @@ import com.hipay.core.monitoring.CheckoutData
 import com.hipay.core.monitoring.CheckoutDataSender
 import com.hipay.core.monitoring.CheckoutEvent
 import com.hipay.core.monitoring.CheckoutSession
+import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.monitoring.Monitoring
 import com.hipay.core.monitoring.utcTimestamp
 import io.ktor.client.engine.HttpClientEngine
@@ -64,6 +65,7 @@ public class GatewayClient internal constructor(
     private val http = HipayHttpClient(config, engine)
 
     /** Creates an order (POST `{gateway-v1}/order`) and returns the resulting transaction. */
+    @OptIn(HiPayInternalApi::class)
     @Throws(HiPayException::class, CancellationException::class)
     public suspend fun requestNewOrder(order: OrderRequest, signature: String? = null): Transaction {
         val requestedAt = utcTimestamp()

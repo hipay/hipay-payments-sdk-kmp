@@ -297,6 +297,7 @@ internal class WalletRecovery(
     }
 
     /** Writes the outcome [transaction] carries for [orderId]; its status decides whether the entry stays open. */
+    @OptIn(HiPayInternalApi::class)
     suspend fun complete(orderId: String, transaction: Transaction) {
         write { it.complete(orderId, transaction.transactionReference, transaction.state, transaction.status) }
     }

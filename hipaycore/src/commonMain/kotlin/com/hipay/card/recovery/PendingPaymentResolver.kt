@@ -64,6 +64,7 @@ public class PendingPaymentResolver internal constructor(
     public suspend fun refreshTracked(orderId: String, signature: String?): HiPayPendingPayment? =
         refresh(orderId, signature, strict = true)
 
+    @OptIn(HiPayInternalApi::class)
     private suspend fun refresh(orderId: String, signature: String?, strict: Boolean): HiPayPendingPayment? {
         fun entries() = if (strict) store.unresolvedPaymentsOrThrow() else store.unresolvedPayments()
         entries().firstOrNull { it.orderId == orderId } ?: return null
