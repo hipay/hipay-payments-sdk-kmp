@@ -126,7 +126,7 @@ class CmpAuthorizeTest {
         val c = controller()
         c.orderResolver = { order, _ ->
             orders += order
-            assertFailsWith<IllegalStateException> { c.authorizeOrder() }
+            assertEquals(HiPayErrorCode.VALIDATION, assertFailsWith<HiPayException> { c.authorizeOrder() }.code)
             Transaction("completed")
         }
 

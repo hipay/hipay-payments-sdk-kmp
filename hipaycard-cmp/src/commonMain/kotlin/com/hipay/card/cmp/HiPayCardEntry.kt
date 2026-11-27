@@ -150,7 +150,8 @@ expect class HiPayCardController(
      * stored multi-use one; with [saveCard], the saved card's new reusable one; else single-use).
      * Returns the token, in memory only, the `transactionReference` (null when
      * the response was lost: reconcile by [orderId]) and the final [Transaction]. The order is then
-     * followed in [authorizations] while [HiPayCardEntry] is on screen.
+     * followed in [authorizations] while [HiPayCardEntry] is on screen. Throws a `HiPayException` with
+     * `HiPayErrorCode.VALIDATION`, and places no order, while another payment is in flight.
      */
     suspend fun authorize(
         orderId: String,
@@ -188,7 +189,7 @@ expect class HiPayCardController(
      * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
      * [authorizations] at once. A closed entry never reopens, but its final status may change (e.g.
      * `119` to `118`). Null for an order this controller did not authorize. Throws when the read fails
-     * or is refused (`401`).
+     * or is refused (`401`), and [IllegalStateException] for an order sent but never recorded.
      */
     suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment?
 

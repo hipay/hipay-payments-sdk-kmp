@@ -21,6 +21,7 @@ import com.hipay.card.recovery.PendingPaymentResolver
 import com.hipay.card.recovery.PendingPaymentStore
 import com.hipay.card.recovery.indeterminateAuthorizationOrRethrow
 import com.hipay.card.recovery.indeterminateOrRethrow
+import com.hipay.card.recovery.paymentAlreadyInFlight
 import com.hipay.card.store.SecureCardStore
 import com.hipay.card.store.cardNoLongerValidOrNull
 import com.hipay.card.store.coerceSavedCardsDisplayCount
@@ -902,6 +903,7 @@ public class CmpCardController(
     }
 
     /** Runs an authorization under the in-flight guard and registers it for polling. */
+    @OptIn(HiPayInternalApi::class)
     private suspend fun followAuthorization(
         orderId: String,
         amount: String,
@@ -909,7 +911,7 @@ public class CmpCardController(
         signature: String?,
         place: suspend (onOrderSent: (Boolean) -> Unit) -> PlacedOrder,
     ): HiPayAuthorization {
-        check(!isProcessing) { "A payment is already in flight on this controller" }
+        if (isProcessing) throw paymentAlreadyInFlight()
         var sent = false
         val placed = try {
             place { sent = it }

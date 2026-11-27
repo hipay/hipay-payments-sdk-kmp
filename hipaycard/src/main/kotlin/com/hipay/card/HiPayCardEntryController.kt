@@ -37,6 +37,7 @@ import com.hipay.card.recovery.PendingPaymentResolver
 import com.hipay.card.recovery.PendingPaymentStore
 import com.hipay.card.recovery.indeterminateAuthorizationOrRethrow
 import com.hipay.card.recovery.indeterminateOrRethrow
+import com.hipay.card.recovery.paymentAlreadyInFlight
 import com.hipay.card.recovery.createPendingPaymentStore
 import com.hipay.card.store.SecureCardStore
 import com.hipay.card.store.cardNoLongerValidOrNull
@@ -984,8 +985,8 @@ public class HiPayCardEntryController(
      * same inputs, card routing and 3DS as [pay]. Returns the token (in memory only: single-use for a
      * new card, the saved card's reusable one with [saveCard] or one-click), the `transactionReference`
      * (null when the response was lost: reconcile by [orderId]) and the final transaction, status `116`
-     * once authorized. Throws [IllegalStateException] while another payment is in flight on this
-     * controller. Follow the order with [authorizations] while [pollAuthorizations] runs.
+     * once authorized. Throws a [HiPayException] with [HiPayErrorCode.VALIDATION], and places no order,
+     * while another payment is in flight on this controller. Follow the order with [authorizations] while [pollAuthorizations] runs.
      */
     public suspend fun authorize(
         orderId: String,
@@ -1022,6 +1023,7 @@ public class HiPayCardEntryController(
     }
 
     /** Runs an authorization under the in-flight guard and registers it for polling. */
+    @OptIn(HiPayInternalApi::class)
     private suspend fun followAuthorization(
         orderId: String,
         amount: String,
@@ -1029,7 +1031,7 @@ public class HiPayCardEntryController(
         signature: String?,
         place: suspend (onOrderSent: (Boolean) -> Unit) -> PlacedOrder,
     ): HiPayAuthorization {
-        check(!isProcessing) { "A payment is already in flight on this controller" }
+        if (isProcessing) throw paymentAlreadyInFlight()
         var sent = false
         val placed = try {
             place { sent = it }
@@ -1079,7 +1081,7 @@ public class HiPayCardEntryController(
      * Reads [orderId] from the gateway now, with the signature of its [authorize] call, and updates
      * [authorizations] at once. A closed entry never reopens, but its final status may change (e.g.
      * `119` to `118`). Null for an order this controller did not authorize. Throws when the read fails
-     * or is refused (`401`).
+     * or is refused (`401`), and [IllegalStateException] for an order sent but never recorded.
      */
     @OptIn(HiPayInternalApi::class)
     public suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment? = poller.refreshNow(orderId)

@@ -390,7 +390,8 @@ class AuthorizeControllerTest {
                 try {
                     controller.authorize(orderId = "AUTH-2ND", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
                     fail("a second call must be refused")
-                } catch (_: IllegalStateException) {
+                } catch (e: HiPayException) {
+                    assertEquals(HiPayErrorCode.VALIDATION, e.code)
                 }
                 Transaction("completed")
             }

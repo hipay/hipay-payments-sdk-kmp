@@ -110,3 +110,8 @@ public fun indeterminateAuthorizationOrRethrow(failure: HiPayException): Transac
     if (failure.code != HiPayErrorCode.NETWORK && failure.code != HiPayErrorCode.SERVER) throw failure
     return Transaction.verificationPending(null)
 }
+
+/** The refusal of a second payment while one is in flight on the same controller: no order is placed. */
+@HiPayInternalApi
+public fun paymentAlreadyInFlight(): HiPayException =
+    HiPayException(HiPayErrorCode.VALIDATION, "A payment is already in flight on this controller")
