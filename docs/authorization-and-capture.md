@@ -44,7 +44,9 @@ Every call places an `Authorization`; only the token changes:
 | New card, `saveCard = true` (or the "Save this card" switch) | reusable | only if authorized (`116`) |
 | Saved card selected (one-click, `one_click=1`) | the stored reusable token | already saved; `saveCard` ignored |
 
-The token stays in memory: the SDK never persists it outside a saved card, and never logs it. A
+The token stays in memory: the SDK never persists it outside a saved card, and never logs it. It
+comes back whatever the outcome: reuse a reusable token only once your server has checked the order
+at `116`. A
 second `authorize()` while a payment is in flight on the same controller is refused, and no order is
 placed.
 
@@ -53,7 +55,8 @@ placed.
 `authorizeHiPayApplePayPayment(config, applePayConfig, order)` (Compose Multiplatform, iOS) and
 `HiPayApplePayPayment.authorize(configuration:applePay:order:)` (Swift) run the same sheet, checks
 and outcomes as the payment, placing an `Authorization` (`eci=7`, `authentication_indicator=0`).
-`Completed` means the gateway finished the order: read the transaction `status` (`116` = authorized).
+In Kotlin the call returns a `HiPayApplePayAuthorization`: read its `result`. `Completed` means the
+gateway finished the order: read the transaction `status` (`116` = authorized).
 
 No token is returned: the Apple Pay token is single-use and the order consumes it. For a reusable
 token, use the Apple Pay subscription flows. On Android the function throws
@@ -68,12 +71,16 @@ recovery API on that account, `hiPayApplePayAccountConfig(config, applePayConfig
 Your backend calls `POST /v1/maintenance/transaction/{transactionReference}` with
 `operation=capture` or `operation=cancel`, authenticated with your private credentials.
 
+Never trust the reference or the token the app sends: before capturing or reusing, your backend
+checks them against its own order (amount, status `116`, token) from the server notification or an
+HS-signed read by `orderid`.
+
 - **Partial capture:** send an `amount` lower than the authorized one; capture the rest later or
   cancel it.
 - **Expiry:** capture within the validity the card network grants (commonly 7 days); past that the
   funds are released and the capture fails.
 - **Token reuse:** with a reusable token (`saveCard` or one-click), your backend places the next
-  orders itself, with `one_click=1`.
+  orders itself, with `one_click=1`, and only once the authorization was checked at `116`.
 
 ## Lost response
 

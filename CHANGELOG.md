@@ -26,6 +26,7 @@ the iOS XCFramework/SPM package.
 ### Changed
 
 - **The order options refuse the recurring payment flag** as a custom field: the SDK sets it itself.
+- **A closed pending-payment entry no longer reopens on refresh**, sales included.
 
 ## 1.2.0
 

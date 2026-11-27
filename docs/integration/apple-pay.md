@@ -195,6 +195,9 @@ presenting a second sheet, so a double tap cannot create two orders.
 so rather than resubmitting — a silent retry is the one way it could authorize twice. Reconcile on
 the same `orderId`.
 
+**To capture later from your backend**, authorize instead of paying: see
+[Authorization and capture](../authorization-and-capture.md).
+
 ## Optional gateway parameters
 
 An Apple Pay payment ends in an ordinary order, so it takes the same options a card payment does.
