@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hipay.card.model.CardInfo
 import com.hipay.card.model.CardToken
+import com.hipay.card.recovery.createPendingPaymentStore
 import com.hipay.card.recovery.hiPayPaymentRecovery
 import com.hipay.card.store.SavedCard
 import com.hipay.card.store.createSecureCardStore
@@ -468,6 +469,43 @@ class AuthorizeControllerTest {
             } finally {
                 controller.dispose()
             }
+        }
+    }
+
+    // A retry with the same order id after a lost answer: the gateway refuses it as already paid, and
+    // the first authorization stays recorded and followed.
+    @Test
+    fun aReusedOrderIdKeepsFollowingTheFirstAuthorization() {
+        val controller = newCardController()
+        try {
+            controller.orderResolver = { _, _ -> throw HiPayException(HiPayErrorCode.NETWORK, "no answer") }
+            runBlocking {
+                controller.authorize(orderId = "AUTH-REUSED", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+            }
+            runBlocking(Dispatchers.IO) {
+                createPendingPaymentStore(context, config)
+                    .complete("AUTH-REUSED", "800000000001", TransactionState.COMPLETED, "116")
+            }
+            controller.onCvcChange("123")
+            controller.orderResolver = { _, _ ->
+                throw HiPayException(HiPayErrorCode.API, "already paid", httpStatus = 400, apiCode = 3010004)
+            }
+
+            val thrown = runCatching {
+                runBlocking {
+                    controller.authorize(orderId = "AUTH-REUSED", amount = "1.00", description = "d", redirectScheme = "hipaydemo")
+                }
+            }.exceptionOrNull()
+
+            assertEquals(3010004, (thrown as HiPayException).apiCode)
+            assertEquals("AUTH-REUSED", controller.authorizations.value.single().orderId)
+            val kept = runBlocking { hiPayPaymentRecovery(context, config).unresolvedPayments() }
+                .single { it.orderId == "AUTH-REUSED" }
+            assertEquals("116", kept.status)
+            assertTrue(kept.referenceKnown)
+            assertFalse(controller.isProcessing)
+        } finally {
+            controller.dispose()
         }
     }
 

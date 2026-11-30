@@ -102,7 +102,8 @@ public fun indeterminateOrRethrow(failure: HiPayException): Transaction {
 
 /**
  * [indeterminateOrRethrow] for an `Authorization` order: a 5xx or an unreadable answer may hide an
- * order as much as a lost one, so it is indeterminate too. Only a 4xx refusal proves no order.
+ * order as much as a lost one, so it is indeterminate too. Only a refusal proves no order, see
+ * [provesNoAuthorizationOrder].
  */
 @HiPayInternalApi
 @Throws(HiPayException::class)
@@ -110,6 +111,22 @@ public fun indeterminateAuthorizationOrRethrow(failure: HiPayException): Transac
     if (failure.code != HiPayErrorCode.NETWORK && failure.code != HiPayErrorCode.SERVER) throw failure
     return Transaction.verificationPending(null)
 }
+
+/**
+ * Whether a failed `Authorization` order proves that no order exists: a refusal does, except the
+ * gateway's refusal of a reused order id, which names an earlier order to keep following.
+ */
+@HiPayInternalApi
+public fun provesNoAuthorizationOrder(failure: HiPayException): Boolean =
+    failure.code != HiPayErrorCode.NETWORK && failure.code != HiPayErrorCode.SERVER &&
+        !isOrderIdAlreadyUsed(failure.apiCode)
+
+/** Whether [apiCode] is the gateway refusing a reused order id ("already paid"): the earlier order exists. */
+@HiPayInternalApi
+public fun isOrderIdAlreadyUsed(apiCode: Int?): Boolean = apiCode == API_CODE_ORDER_ALREADY_PAID
+
+// Stage-measured: a second order with a used order id answers HTTP 400 with this code.
+private const val API_CODE_ORDER_ALREADY_PAID = 3010004
 
 /** The refusal of a second payment while one is in flight on the same controller: no order is placed. */
 @HiPayInternalApi

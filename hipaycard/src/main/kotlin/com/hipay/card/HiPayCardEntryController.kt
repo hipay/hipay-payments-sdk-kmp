@@ -38,6 +38,7 @@ import com.hipay.card.recovery.PendingPaymentStore
 import com.hipay.card.recovery.indeterminateAuthorizationOrRethrow
 import com.hipay.card.recovery.indeterminateOrRethrow
 import com.hipay.card.recovery.paymentAlreadyInFlight
+import com.hipay.card.recovery.provesNoAuthorizationOrder
 import com.hipay.card.recovery.createPendingPaymentStore
 import com.hipay.card.store.SecureCardStore
 import com.hipay.card.store.cardNoLongerValidOrNull
@@ -198,6 +199,8 @@ public class HiPayCardEntryController(
     @OptIn(HiPayInternalApi::class)
     private suspend fun submitOrder(order: OrderRequest, signature: String?, onOrderSent: (Boolean) -> Unit): Transaction {
         val authorization = order.operation == Operation.AUTHORIZATION
+        // An entry kept from an earlier order with this id is never this call's to remove.
+        val existed = authorization && withRecovery { it.contains(order.orderId) }
         val recorded = withRecovery { it.record(order.orderId, order.amount, order.currency, authorization) }
         if (authorization) unrecorded.update { if (recorded) it - order.orderId else it + order.orderId }
         onOrderSent(true)
@@ -207,14 +210,14 @@ public class HiPayCardEntryController(
             when {
                 !authorization -> indeterminateOrRethrow(e)
                 // A stored token the gateway rejects is a refusal, whatever the HTTP class.
-                cardNoLongerValidOrNull(e) == null &&
-                    (e.code == HiPayErrorCode.NETWORK || e.code == HiPayErrorCode.SERVER) -> indeterminateAuthorizationOrRethrow(e)
-                else -> {
+                cardNoLongerValidOrNull(e) != null || provesNoAuthorizationOrder(e) -> {
                     // A refusal proves no order exists: there is nothing to follow or recover.
-                    if (recorded) withRecovery { it.acknowledge(order.orderId) }
+                    if (recorded && !existed) withRecovery { it.acknowledge(order.orderId) }
                     onOrderSent(false)
                     throw e
                 }
+                // A lost answer, a 5xx or a reused order id: an order may exist, so it is followed.
+                else -> indeterminateAuthorizationOrRethrow(e)
             }
         }
         recordOutcome(order.orderId, transaction)

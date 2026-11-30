@@ -87,7 +87,8 @@ HS-signed read by `orderid`.
 When the order's response is lost (network failure or `5xx`), `authorize()` does not throw: it
 returns a `pending` transaction with a **null `transactionReference`**. Reconcile by your own
 `orderId` (`GET /v1/transaction?orderid=…`, HS-signed like the order); the SDK does the same while it
-polls. A `4xx` refusal is thrown: no order exists.
+polls. A `4xx` refusal is thrown: no order exists. Retrying with the same `orderId` is refused by
+the gateway (`3010004`, already paid): the error is thrown and the SDK keeps following the first order.
 
 ## Following the authorization
 

@@ -98,6 +98,12 @@ public class PendingPaymentStore(
         persist(PendingPaymentsEnvelope(payments = kept))
     }
 
+    /** Whether an entry is kept for [orderId], open or not. */
+    @HiPayInternalApi
+    public fun contains(orderId: String): Boolean = withPendingPaymentLock {
+        load().payments.any { it.orderId == orderId }
+    }
+
     /** The stored reference for [orderId], or null when the order was never answered. */
     internal fun referenceFor(orderId: String): String? = withPendingPaymentLock {
         load().payments.firstOrNull { it.orderId == orderId }?.reference
@@ -121,11 +127,14 @@ public class PendingPaymentStore(
     /**
      * The same, for an order whose [authorization] the host captures itself: such an entry stays open
      * after the gateway answers it, until the capture or the cancellation is seen — see [complete].
+     * An authorization keeps the entry already kept for its [orderId]: the gateway refuses the reused
+     * id, and the earlier order is the one to follow.
      */
     @HiPayInternalApi
     public fun record(orderId: String, amount: String, currency: String, authorization: Boolean): Boolean =
         withPendingPaymentLock {
             val env = load()
+            if (authorization && env.payments.any { it.orderId == orderId }) return@withPendingPaymentLock true
             val entry = StoredPendingPayment(
                 orderId = orderId,
                 amount = amount,

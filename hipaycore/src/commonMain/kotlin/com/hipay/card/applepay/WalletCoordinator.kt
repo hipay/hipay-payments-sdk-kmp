@@ -4,6 +4,7 @@ package com.hipay.card.applepay
 import com.hipay.card.model.CardToken
 import com.hipay.card.recovery.PendingPaymentStore
 import com.hipay.card.recovery.indeterminateAuthorizationOrRethrow
+import com.hipay.card.recovery.provesNoAuthorizationOrder
 import com.hipay.card.recurring.RecurringPlan
 import com.hipay.card.recurring.ResolvedRecurringTerms
 import com.hipay.card.recurring.orderAmountMatches
@@ -128,11 +129,16 @@ public class WalletCoordinator internal constructor(
         )
         order.options?.let { orderRequest.withOptions(it) }
 
-        recovery.write { it.record(order.orderId, order.amount, order.currency, authorization = true) }
+        // An entry kept from an earlier order with this id is never this call's to remove.
+        var existed = false
+        recovery.write {
+            existed = it.contains(order.orderId)
+            it.record(order.orderId, order.amount, order.currency, authorization = true)
+        }
         val transaction = try {
             GatewayClient(effectiveConfig, engine).requestNewOrder(orderRequest, order.signature)
         } catch (e: HiPayException) {
-            if (e.code != HiPayErrorCode.NETWORK && e.code != HiPayErrorCode.SERVER) {
+            if (provesNoAuthorizationOrder(e) && !existed) {
                 // A refusal proves no order exists: there is nothing to follow or recover.
                 recovery.write { it.acknowledge(order.orderId) }
             }

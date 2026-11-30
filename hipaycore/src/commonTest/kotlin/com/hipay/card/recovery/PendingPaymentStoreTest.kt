@@ -121,6 +121,24 @@ class PendingPaymentStoreTest {
         assertEquals(1, store.unresolvedPayments().size)
     }
 
+    // The gateway refuses a reused order id: the earlier authorization is the one to keep following.
+    @Test
+    fun reRecordingAnAuthorizationKeepsTheEarlierEntry() {
+        val store = store()
+        store.record("ORDER-1", "10.00", "EUR", authorization = true)
+        store.complete("ORDER-1", "800000000001", TransactionState.COMPLETED, "116")
+        clock += 1000
+
+        assertTrue(store.record("ORDER-1", "10.00", "EUR", authorization = true))
+
+        val entry = store.unresolvedPayments().single()
+        assertEquals("116", entry.status)
+        assertTrue(entry.referenceKnown)
+        assertEquals("800000000001", store.referenceFor("ORDER-1"))
+        assertTrue(store.contains("ORDER-1"))
+        assertFalse(store.contains("ORDER-2"))
+    }
+
     @Test
     fun theOldestEntryGoesOnceTheStoreIsFull() {
         val store = store()
@@ -338,6 +356,15 @@ class PendingPaymentStoreTest {
                     indeterminateOrRethrow(HiPayException(code, "answered"))
                 }
             }
+    }
+
+    @Test
+    fun onlyARefusalOtherThanAReusedOrderIdProvesNoAuthorization() {
+        assertTrue(provesNoAuthorizationOrder(HiPayException(HiPayErrorCode.API, "refused", httpStatus = 400, apiCode = 1000)))
+        assertTrue(provesNoAuthorizationOrder(HiPayException(HiPayErrorCode.CLIENT, "refused", httpStatus = 400)))
+        assertFalse(provesNoAuthorizationOrder(HiPayException(HiPayErrorCode.API, "already paid", httpStatus = 400, apiCode = 3010004)))
+        assertFalse(provesNoAuthorizationOrder(HiPayException(HiPayErrorCode.NETWORK, "lost")))
+        assertFalse(provesNoAuthorizationOrder(HiPayException(HiPayErrorCode.SERVER, "boom", httpStatus = 503)))
     }
 
     @Test

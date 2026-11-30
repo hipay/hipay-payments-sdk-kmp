@@ -8,6 +8,7 @@ import com.hipay.core.Environment
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayException
 import com.hipay.core.gateway.model.TransactionState
+import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.threeds.ThreeDSLauncher
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
@@ -227,6 +228,26 @@ class DeferredCaptureAuthorizationTest {
         )
         assertFailsWith<HiPayException> { authorization(refused).authorize(PAYMENT_DATA) }
         assertTrue(store.unresolvedPayments().isEmpty(), "no order exists: nothing left to follow")
+    }
+
+    // A retry with the same order id after a lost answer: refused as already paid, the error is
+    // thrown and the first authorization's entry stays as it was.
+    @OptIn(HiPayInternalApi::class)
+    @Test
+    fun reusedOrderId_throws_firstEntryKept() = runTest {
+        authorization(coordinator(orderFailure = RuntimeException("connection lost"))).authorize(PAYMENT_DATA)
+        store.complete("AP-1", "800000000001", TransactionState.COMPLETED, "116")
+        val alreadyPaid = coordinator(
+            orderJson = "{\"code\":3010004,\"message\":\"This order has already been paid\"}",
+            orderStatus = HttpStatusCode.BadRequest,
+        )
+
+        val thrown = assertFailsWith<HiPayException> { authorization(alreadyPaid).authorize(PAYMENT_DATA) }
+
+        assertEquals(3010004, thrown.apiCode)
+        assertEquals("116", entry().status)
+        assertTrue(entry().isOpen)
+        assertTrue(entry().referenceKnown)
     }
 
     // The step-up after the sheet: the challenge runs, the read decides, and the store records it.

@@ -17,6 +17,7 @@ import com.hipay.core.gateway.model.Operation
 import com.hipay.core.gateway.model.OrderRequest
 import com.hipay.core.gateway.model.Transaction
 import com.hipay.core.gateway.model.TransactionState
+import com.hipay.core.monitoring.HiPayInternalApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -362,6 +363,29 @@ class CmpAuthorizeTest {
         assertFailsWith<HiPayException> { c.authorizeOrder() }
         assertTrue(c.authorizations.value.isEmpty())
         assertTrue(recovery.unresolvedPayments().isEmpty())
+    }
+
+    // A retry with the same order id after a lost answer: the gateway refuses it as already paid, and
+    // the first authorization stays recorded and followed.
+    @OptIn(HiPayInternalApi::class)
+    @Test
+    fun aReusedOrderIdKeepsFollowingTheFirstAuthorization() = runTest {
+        val c = controller(answer = Transaction.verificationPending(null))
+        c.authorizeOrder()
+        recovery.complete("AUTH-1", "800000000001", TransactionState.COMPLETED, "116")
+        c.onCvcChange("123")
+        c.orderResolver = { _, _ ->
+            throw HiPayException(HiPayErrorCode.API, "already paid", httpStatus = 400, apiCode = 3010004)
+        }
+
+        val thrown = assertFailsWith<HiPayException> { c.authorizeOrder() }
+
+        assertEquals(3010004, thrown.apiCode)
+        assertEquals("AUTH-1", c.authorizations.value.single().orderId)
+        val kept = recovery.unresolvedPayments().single()
+        assertEquals("116", kept.status)
+        assertTrue(kept.referenceKnown)
+        assertFalse(c.isProcessing)
     }
 
     // An order sent without a record is still followed on failure; the store cannot answer for it.
