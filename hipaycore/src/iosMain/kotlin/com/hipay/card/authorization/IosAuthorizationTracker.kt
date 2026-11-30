@@ -4,6 +4,7 @@ package com.hipay.card.authorization
 import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.card.recovery.PendingPaymentResolver
 import com.hipay.card.recovery.PendingPaymentStore
+import com.hipay.card.recovery.authorizationNotRecorded
 import com.hipay.core.HiPayConfig
 import com.hipay.core.monitoring.HiPayInternalApi
 import kotlinx.coroutines.CancellationException
@@ -40,7 +41,7 @@ public class IosAuthorizationTracker(config: HiPayConfig, private val store: Pen
     private val poller = AuthorizationPoller(refresh = { orderId, signature -> read(orderId, signature) })
 
     private suspend fun read(orderId: String, signature: String?): HiPayPendingPayment? {
-        check(orderId !in unrecorded.value) { "No recovery entry was recorded for this order" }
+        if (orderId in unrecorded.value) throw authorizationNotRecorded()
         return withContext(storeDispatcher) { resolver.refreshTracked(orderId, signature) }
     }
 

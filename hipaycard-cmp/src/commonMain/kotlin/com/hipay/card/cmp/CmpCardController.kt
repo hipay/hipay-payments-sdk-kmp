@@ -19,6 +19,7 @@ import com.hipay.card.store.SavedCardOutcome
 import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.card.recovery.PendingPaymentResolver
 import com.hipay.card.recovery.PendingPaymentStore
+import com.hipay.card.recovery.authorizationNotRecorded
 import com.hipay.card.recovery.indeterminateAuthorizationOrRethrow
 import com.hipay.card.recovery.indeterminateOrRethrow
 import com.hipay.card.recovery.paymentAlreadyInFlight
@@ -234,7 +235,7 @@ public class CmpCardController(
     @OptIn(HiPayInternalApi::class)
     private suspend fun readAuthorization(orderId: String, signature: String?): HiPayPendingPayment? {
         refreshResolver?.let { return it(orderId, signature) }
-        check(orderId !in unrecorded.value) { "No recovery entry was recorded for this order" }
+        if (orderId in unrecorded.value) throw authorizationNotRecorded()
         return withContext(storeDispatcher) { trackedResolver().refreshTracked(orderId, signature) }
     }
 

@@ -397,7 +397,7 @@ class CmpAuthorizeTest {
 
         assertFailsWith<IllegalStateException> { c.authorizeOrder() }
         assertEquals("AUTH-1", c.authorizations.value.single().orderId)
-        assertFailsWith<IllegalStateException> { c.refreshAuthorization("AUTH-1") }
+        assertEquals(HiPayErrorCode.VALIDATION, assertFailsWith<HiPayException> { c.refreshAuthorization("AUTH-1") }.code)
         assertFalse(c.isProcessing, "released after a failed authorize")
     }
 

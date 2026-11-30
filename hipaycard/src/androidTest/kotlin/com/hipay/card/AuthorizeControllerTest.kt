@@ -170,7 +170,7 @@ class AuthorizeControllerTest {
 
             assertEquals("AUTH-NOREC", controller.authorizations.value.single().orderId)
             val read = runCatching { runBlocking { controller.refreshAuthorization("AUTH-NOREC") } }
-            assertTrue(read.exceptionOrNull() is IllegalStateException)
+            assertEquals(HiPayErrorCode.VALIDATION, (read.exceptionOrNull() as? HiPayException)?.code)
             assertFalse(controller.isProcessing)
         } finally {
             controller.dispose()

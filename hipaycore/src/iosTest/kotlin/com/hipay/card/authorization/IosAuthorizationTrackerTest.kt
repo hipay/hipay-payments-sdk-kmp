@@ -5,6 +5,8 @@ import com.hipay.card.recovery.PendingPaymentStore
 import com.hipay.card.store.StrictRawSecureStore
 import com.hipay.core.Environment
 import com.hipay.core.HiPayConfig
+import com.hipay.core.HiPayErrorCode
+import com.hipay.core.HiPayException
 import com.hipay.core.monitoring.HiPayInternalApi
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -43,7 +45,7 @@ class IosAuthorizationTrackerTest {
         tracker.register("AUTH-2", null, "1.00", "EUR")
 
         assertEquals("AUTH-2", tracker.authorizations().single().orderId)
-        assertFailsWith<IllegalStateException> { tracker.refresh("AUTH-2") }
+        assertEquals(HiPayErrorCode.VALIDATION, assertFailsWith<HiPayException> { tracker.refresh("AUTH-2") }.code)
         assertEquals("AUTH-2", tracker.authorizations().single().orderId)
         assertNull(tracker.refresh("UNKNOWN"))
     }

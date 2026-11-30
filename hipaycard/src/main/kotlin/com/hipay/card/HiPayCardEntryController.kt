@@ -35,6 +35,7 @@ import com.hipay.card.recovery.DEFAULT_RESOLVED_PAYMENT_TTL_MILLIS
 import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.card.recovery.PendingPaymentResolver
 import com.hipay.card.recovery.PendingPaymentStore
+import com.hipay.card.recovery.authorizationNotRecorded
 import com.hipay.card.recovery.indeterminateAuthorizationOrRethrow
 import com.hipay.card.recovery.indeterminateOrRethrow
 import com.hipay.card.recovery.paymentAlreadyInFlight
@@ -272,7 +273,7 @@ public class HiPayCardEntryController(
     @OptIn(HiPayInternalApi::class)
     private suspend fun readAuthorization(orderId: String, signature: String?): HiPayPendingPayment? {
         refreshResolver?.let { return it(orderId, signature) }
-        check(orderId !in unrecorded.value) { "No recovery entry was recorded for this order" }
+        if (orderId in unrecorded.value) throw authorizationNotRecorded()
         return withContext(storeDispatcher) { trackedResolver().refreshTracked(orderId, signature) }
     }
 
@@ -1084,7 +1085,7 @@ public class HiPayCardEntryController(
      * Reads [orderId] from the gateway now, with the signature of its [authorize] call, and updates
      * [authorizations] at once. A closed entry never reopens, but its final status may change (e.g.
      * `119` to `118`). Null for an order this controller did not authorize. Throws when the read fails
-     * or is refused (`401`), and [IllegalStateException] for an order sent but never recorded.
+     * or is refused (`401`), and a `VALIDATION` [HiPayException] for an order sent but never recorded.
      */
     @OptIn(HiPayInternalApi::class)
     public suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment? = poller.refreshNow(orderId)

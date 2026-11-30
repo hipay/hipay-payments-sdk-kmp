@@ -189,7 +189,7 @@ expect class HiPayCardController(
      * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
      * [authorizations] at once. A closed entry never reopens, but its final status may change (e.g.
      * `119` to `118`). Null for an order this controller did not authorize. Throws when the read fails
-     * or is refused (`401`), and [IllegalStateException] for an order sent but never recorded.
+     * or is refused (`401`), and a `VALIDATION` [HiPayException] for an order sent but never recorded.
      */
     suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment?
 

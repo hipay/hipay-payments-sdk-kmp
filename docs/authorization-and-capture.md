@@ -90,6 +90,16 @@ returns a `pending` transaction with a **null `transactionReference`**. Reconcil
 polls. A `4xx` refusal is thrown: no order exists. Retrying with the same `orderId` is refused by
 the gateway (`3010004`, already paid): the error is thrown and the SDK keeps following the first order.
 
+## Errors
+
+| Case | Kotlin | Swift | What to do |
+|---|---|---|---|
+| Order refused (`4xx`) | `HiPayException` (`API` or `CLIENT`) | `.api` or `.client` | No order exists; nothing is followed. |
+| `orderId` already used (`3010004`) | `HiPayException` (`API`) | `.api(code: 3010004, …)` | The first order exists and stays followed: read it before retrying with a new `orderId`. |
+| Lost response (network, `5xx`) | no error: `pending` | no error: `pending` | Follow it; reconcile by `orderId`. |
+| Second `authorize()` while a payment is in flight | `HiPayException` (`VALIDATION`) | `.validation` | No order placed; wait for the first call. |
+| Refresh of an order the device could not record | `HiPayException` (`VALIDATION`) | `.validation` | The order may exist: reconcile by `orderId` from your backend. |
+
 ## Following the authorization
 
 The controller lists the orders it authorized in `authorizations`, newest first:

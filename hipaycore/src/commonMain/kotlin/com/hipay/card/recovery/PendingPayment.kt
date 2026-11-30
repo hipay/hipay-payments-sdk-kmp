@@ -132,3 +132,8 @@ private const val API_CODE_ORDER_ALREADY_PAID = 3010004
 @HiPayInternalApi
 public fun paymentAlreadyInFlight(): HiPayException =
     HiPayException(HiPayErrorCode.VALIDATION, "A payment is already in flight on this controller")
+
+/** The refusal to read an order that was sent but could not be recorded: no read is made. */
+@HiPayInternalApi
+public fun authorizationNotRecorded(): HiPayException =
+    HiPayException(HiPayErrorCode.VALIDATION, "No recovery entry was recorded for this order")
