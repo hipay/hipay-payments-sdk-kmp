@@ -7,6 +7,8 @@ import com.hipay.card.recovery.indeterminateAuthorizationOrRethrow
 import com.hipay.card.recovery.provesNoAuthorizationOrder
 import com.hipay.card.recurring.RecurringPlan
 import com.hipay.card.recurring.ResolvedRecurringTerms
+import com.hipay.card.recurring.isoString
+import com.hipay.card.recurring.regularStartDate
 import com.hipay.card.recurring.orderAmountMatches
 import com.hipay.card.validation.CardNetwork
 import com.hipay.card.validation.CardNetworks
@@ -186,18 +188,20 @@ public class WalletCoordinator internal constructor(
         terms: ResolvedRecurringTerms,
     ): RecurringMandate {
         requireImmediateSale(terms, order.amount)
-        return recurringMandate(paymentData, applePayConfig)
+        return recurringMandate(paymentData, applePayConfig, terms)
     }
 
     /**
      * The token-only enrolment, for any plan: the reusable token and its mandate, and no order. The
      * merchant backend places the first payment and the next instalments with it, on the mandate's
-     * `paymentProduct` (the network the nominal payment would use). No transaction reference.
+     * `paymentProduct` (the network the nominal payment would use), from the schedule of [terms].
+     * No transaction reference.
      */
     @Throws(HiPayException::class, CancellationException::class)
     internal suspend fun recurringMandate(
         paymentData: String,
         applePayConfig: HiPayApplePayConfig,
+        terms: ResolvedRecurringTerms,
     ): RecurringMandate {
         val token = reusableToken(paymentData, applePayConfig)
         return RecurringMandate(
@@ -209,6 +213,9 @@ public class WalletCoordinator internal constructor(
             expiryMonth = token.cardExpiryMonth,
             expiryYear = token.cardExpiryYear,
             transactionReference = null,
+            regularStartDate = terms.regularStartDate.isoString(),
+            trialStartDate = terms.trial?.startDate?.isoString(),
+            trialEndDate = terms.trial?.endDate?.isoString(),
         )
     }
 

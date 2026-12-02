@@ -148,6 +148,10 @@ class RecurringFirstPaymentTest {
         assertEquals("12", mandate.expiryMonth)
         assertEquals("2028", mandate.expiryYear)
         assertEquals(reference, mandate.transactionReference)
+        // An immediate plan starts on the day of the enrolment and has no trial.
+        assertEquals("2026-10-20", mandate.regularStartDate)
+        assertNull(mandate.trialStartDate)
+        assertNull(mandate.trialEndDate)
     }
 
     /** The error carries [code] and echoes neither the token nor a response body. */

@@ -13,7 +13,8 @@ the iOS XCFramework/SPM package.
 
 - **Apple Pay subscriptions (iOS 16), from Compose Multiplatform and native Swift.** Two ways to enrol: the
   SDK places the first payment, or it returns the mandate only and your backend places it. Typed results
-  and terms; in Swift, `paySubscription` and `tokenizeSubscription` on `HiPayApplePayPayment`.
+  and terms; in Swift, `paySubscription` and `tokenizeSubscription` on `HiPayApplePayPayment`. The mandate
+  carries the schedule the sheet showed (trial window, first regular instalment).
 - **The order amount follows the decimals of its currency (ISO 4217)**: `"10.00"` in EUR, `"1200"` in JPY.
 - **Card and Apple Pay authorization on Compose Multiplatform, Android and Swift**: `authorize()` places an
   order your backend captures or cancels, with 3DS in the SDK, and the controller follows it in
