@@ -659,6 +659,17 @@ class ApplePaySubscriptionTest {
         assertFalse(text.contains("tok-123"))
         assertTrue(text.contains("paymentProduct=visa"))
     }
+
+    // The schedule the sheet showed, for the backend to charge on: a one-month trial from today.
+    @Test
+    fun mandate_carriesTheSchedule() = runTest {
+        val verdict = tokenOnly(terms = resolved(trialTerms())).authorize(PAYMENT_DATA)
+        val mandate = assertIs<ApplePaySubscriptionTokenResult.Enrolled>(verdict.outcome).mandate
+        assertEquals("2026-10-20", mandate.trialStartDate)
+        assertEquals("2026-11-20", mandate.trialEndDate)
+        assertEquals("2026-11-20", mandate.regularStartDate)
+        assertTrue(mandate.toString().contains("regularStartDate=2026-11-20"))
+    }
 }
 
 private const val REFUSAL = "{\"code\":4010101,\"message\":\"Refused\"}"
