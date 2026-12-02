@@ -184,6 +184,15 @@ class ApplePayRecurringRequestBuilderTest {
         assertSchedule(request.recurringItems.single(), NSCalendarUnitMonth, 1, HiPayDate(2026, 11, 15), HiPayDate(2027, 10, 15))
     }
 
+    // The end of the subscription goes to PassKit as is: the sheet shows the span, here 12 months.
+    @Test
+    fun sheet_boundedTwelveMonths_endDateIsTheEndOfTheSubscription() {
+        val request = request(
+            terms(RecurringPlan.BOUNDED, regular(startDate = HiPayDate(2026, 12, 17), endDate = HiPayDate(2027, 12, 17))),
+        )
+        assertSchedule(request.recurringItems.single(), NSCalendarUnitMonth, 1, HiPayDate(2026, 12, 17), HiPayDate(2027, 12, 17))
+    }
+
     // --- Sheet of a trial plan (one test per Examples row) ---------------------------------------
 
     private fun assertTrialSheet(amount: String) {
