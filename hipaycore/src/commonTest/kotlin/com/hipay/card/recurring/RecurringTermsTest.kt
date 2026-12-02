@@ -683,4 +683,23 @@ class RecurringTermsTest {
         assertRejected("tokenNotificationURL", broken("Plan", regular(), trial(), "https://shop.example"))
         assertRejected("billingAgreement", broken("Plan", regular(), trial(), "https://shop.example", "https://shop.example"))
     }
+
+    // The schedule the mandate returns: the same days the sheet shows.
+    @Test
+    fun theScheduleFollowsThePlan() {
+        val trial = resolve(trialTerms())
+        assertEquals("2026-11-20", trial.regularStartDate.isoString())
+        assertEquals("2026-10-20", trial.trial?.startDate?.isoString())
+        assertEquals("2026-11-20", trial.trial?.endDate?.isoString())
+
+        val deferred = resolve(terms(plan = RecurringPlan.DEFERRED, regularBilling = regular(startDate = HiPayDate(2026, 11, 15))))
+        assertEquals("2026-11-15", deferred.regularStartDate.isoString())
+        assertNull(deferred.trial)
+
+        assertEquals("2026-10-20", resolve(terms()).regularStartDate.isoString())
+
+        val monthEnd = resolve(trialTerms(), on = HiPayDate(2027, 1, 31))
+        assertEquals("2027-02-28", monthEnd.regularStartDate.isoString())
+        assertEquals("2027-02-28", monthEnd.trial?.endDate?.isoString())
+    }
 }

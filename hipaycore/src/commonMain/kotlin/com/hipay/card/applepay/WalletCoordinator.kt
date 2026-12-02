@@ -4,6 +4,8 @@ package com.hipay.card.applepay
 import com.hipay.card.model.CardToken
 import com.hipay.card.recurring.RecurringPlan
 import com.hipay.card.recurring.ResolvedRecurringTerms
+import com.hipay.card.recurring.isoString
+import com.hipay.card.recurring.regularStartDate
 import com.hipay.card.recurring.orderAmountMatches
 import com.hipay.card.validation.CardNetwork
 import com.hipay.card.validation.CardNetworks
@@ -143,6 +145,9 @@ public class WalletCoordinator internal constructor(
             expiryMonth = token.cardExpiryMonth,
             expiryYear = token.cardExpiryYear,
             transactionReference = null,
+            regularStartDate = terms.regularStartDate.isoString(),
+            trialStartDate = terms.trial?.startDate?.isoString(),
+            trialEndDate = terms.trial?.endDate?.isoString(),
         )
     }
 

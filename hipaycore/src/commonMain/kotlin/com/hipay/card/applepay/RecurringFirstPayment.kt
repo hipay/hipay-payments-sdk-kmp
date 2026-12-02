@@ -11,6 +11,11 @@ import com.hipay.core.gateway.model.Transaction
  *   must send the same one: the first payment's reference belongs to that network, and on a
  *   co-badged card the other network may refuse them.
  * @property transactionReference the first payment's reference, absent when its response was lost.
+ * @property regularStartDate the day of the first regular instalment (`yyyy-MM-dd`): the trial end, the
+ *   start the merchant set, or the day of the enrolment. The backend schedules the instalments from it.
+ * @property trialStartDate the first day of the trial (`yyyy-MM-dd`), the day of the enrolment; null without a trial.
+ * @property trialEndDate the last day of the trial (`yyyy-MM-dd`), the same day as [regularStartDate];
+ *   null without a trial.
  */
 internal class RecurringMandate(
     val token: String,
@@ -21,9 +26,13 @@ internal class RecurringMandate(
     val expiryMonth: String?,
     val expiryYear: String?,
     val transactionReference: String?,
+    val regularStartDate: String?,
+    val trialStartDate: String?,
+    val trialEndDate: String?,
 ) {
     fun withReference(reference: String?): RecurringMandate = RecurringMandate(
         token, brand, domesticNetwork, paymentProduct, pan, expiryMonth, expiryYear, reference,
+        regularStartDate, trialStartDate, trialEndDate,
     )
 }
 
