@@ -17,6 +17,11 @@ import com.hipay.core.gateway.model.Transaction
  * @property pan the masked card number.
  * @property transactionReference the first payment's reference; absent when the SDK placed no payment
  *   or when its response was lost.
+ * @property regularStartDate the day of the first regular instalment (`yyyy-MM-dd`): the trial end, the
+ *   start the merchant set, or the day of the enrolment. The backend schedules the instalments from it.
+ * @property trialStartDate the first day of the trial (`yyyy-MM-dd`), the day of the enrolment; null without a trial.
+ * @property trialEndDate the last day of the trial (`yyyy-MM-dd`), the same day as [regularStartDate];
+ *   null without a trial.
  */
 public class RecurringMandate internal constructor(
     public val token: String,
@@ -27,15 +32,20 @@ public class RecurringMandate internal constructor(
     public val expiryMonth: String?,
     public val expiryYear: String?,
     public val transactionReference: String?,
+    public val regularStartDate: String?,
+    public val trialStartDate: String?,
+    public val trialEndDate: String?,
 ) {
     internal fun withReference(reference: String?): RecurringMandate = RecurringMandate(
         token, brand, domesticNetwork, paymentProduct, pan, expiryMonth, expiryYear, reference,
+        regularStartDate, trialStartDate, trialEndDate,
     )
 
     // Never the token.
     override fun toString(): String =
         "RecurringMandate(brand=$brand, domesticNetwork=$domesticNetwork, paymentProduct=$paymentProduct, " +
-            "pan=$pan, expiryMonth=$expiryMonth, expiryYear=$expiryYear, transactionReference=$transactionReference)"
+            "pan=$pan, expiryMonth=$expiryMonth, expiryYear=$expiryYear, transactionReference=$transactionReference, " +
+            "regularStartDate=$regularStartDate, trialStartDate=$trialStartDate, trialEndDate=$trialEndDate)"
 }
 
 /** The outcome of a subscription's first payment, decided on the transaction state. */

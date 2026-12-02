@@ -88,9 +88,10 @@ internal class ResolvedBilling(
 
 /**
  * The checked terms, in the shape a wallet builder only has to translate. [currency] is uppercased;
- * [trial] runs from today to the regular start date, both set.
+ * [trial] runs from [today] to the regular start date, both set.
  */
 internal class ResolvedRecurringTerms(
+    val today: HiPayDate,
     val plan: RecurringPlan,
     val currency: String,
     val paymentDescription: String,
@@ -169,6 +170,7 @@ internal fun resolveRecurringTerms(
     }
     val (unit, count) = regular.interval.toUnit(regular.intervalCount)
     return ResolvedRecurringTerms(
+        today = today,
         plan = plan,
         currency = currency.uppercase(),
         paymentDescription = terms.paymentDescription,
@@ -180,6 +182,13 @@ internal fun resolveRecurringTerms(
         billingAgreement = billingAgreement,
     )
 }
+
+/** The first regular instalment: the trial end, the merchant's later start, or today. */
+internal val ResolvedRecurringTerms.regularStartDate: HiPayDate get() = regular.startDate ?: today
+
+/** The day as `yyyy-MM-dd`, the format the terms take. */
+internal fun HiPayDate.isoString(): String =
+    "${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
 
 private val RecurringPlan.allowsStartDate: Boolean
     get() = this == RecurringPlan.DEFERRED || this == RecurringPlan.BOUNDED

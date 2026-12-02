@@ -1,5 +1,12 @@
 package com.hipay.card.applepay
 
+import com.hipay.card.recurring.RecurringBilling
+import com.hipay.card.recurring.RecurringInterval
+import com.hipay.card.recurring.RecurringPlan
+import com.hipay.card.recurring.RecurringTerms
+import com.hipay.card.recurring.ResolvedRecurringTerms
+import com.hipay.card.recurring.TrialBilling
+import com.hipay.card.recurring.resolveRecurringTerms
 import com.hipay.core.Environment
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayErrorCode
@@ -61,8 +68,30 @@ class RecurringTokenOnlyTest {
         append("\"pan\":\"411111xxxxxx1111\",\"card_expiry_month\":\"12\",\"card_expiry_year\":\"2028\"}")
     }
 
-    private suspend fun tokenOnly(coordinator: WalletCoordinator, cfg: HiPayApplePayConfig = applePayConfig) =
-        coordinator.recurringMandate(PAYMENT_DATA, cfg)
+    /** A free one-month trial resolved on 2026-10-20, unless a test passes other terms. */
+    private fun terms(
+        plan: RecurringPlan = RecurringPlan.TRIAL,
+        startDate: String? = null,
+        trialBilling: TrialBilling? = TrialBilling("Abonnement Demo HiPay (trial)", "0", RecurringInterval.MONTH, 1),
+    ): ResolvedRecurringTerms = resolveRecurringTerms(
+        RecurringTerms(
+            plan,
+            "Abonnement Demo HiPay",
+            RecurringBilling("Abonnement Demo HiPay", "9.99", RecurringInterval.MONTH, 1, startDate, null),
+            trialBilling,
+            "https://demo.hipay.com/abonnement",
+            "https://demo.hipay.com/notify",
+            null,
+        ),
+        "EUR",
+        "2026-10-20",
+    )
+
+    private suspend fun tokenOnly(
+        coordinator: WalletCoordinator,
+        cfg: HiPayApplePayConfig = applePayConfig,
+        terms: ResolvedRecurringTerms = terms(),
+    ) = coordinator.recurringMandate(PAYMENT_DATA, cfg, terms)
 
     /** The HiPay API calls made, by path; analytics traffic is not an API call. */
     private fun apiCalls() = requests
@@ -100,6 +129,28 @@ class RecurringTokenOnlyTest {
         assertEquals(listOf(vault + "apple-pay/token.json", vault + "token/update"), apiCalls())
     }
 
+    // The schedule the backend charges on: the trial window and the regular start, the same day.
+    @Test
+    fun trial_mandateCarriesTheTrialAndTheRegularStart() = runTest {
+        val mandate = tokenOnly(coordinator())
+
+        assertEquals("2026-10-20", mandate.trialStartDate)
+        assertEquals("2026-11-20", mandate.trialEndDate)
+        assertEquals("2026-11-20", mandate.regularStartDate)
+    }
+
+    @Test
+    fun deferred_mandateCarriesTheMerchantStart_noTrial() = runTest {
+        val mandate = tokenOnly(
+            coordinator(),
+            terms = terms(RecurringPlan.DEFERRED, startDate = "2026-11-15", trialBilling = null),
+        )
+
+        assertEquals("2026-11-15", mandate.regularStartDate)
+        assertNull(mandate.trialStartDate)
+        assertNull(mandate.trialEndDate)
+    }
+
     // --- Paid trial ------------------------------------------------------------------------------
 
     // The trial amount is the backend's to charge: the SDK places nothing for it.
@@ -113,7 +164,9 @@ class RecurringTokenOnlyTest {
 
     @Test
     fun immediatePlanTokenOnly_mandateReturned_noOrderCall() = runTest {
-        assertMandate(tokenOnly(coordinator()))
+        val mandate = tokenOnly(coordinator(), terms = terms(RecurringPlan.SIMPLE, trialBilling = null))
+        assertMandate(mandate)
+        assertEquals("2026-10-20", mandate.regularStartDate)
         assertEquals(listOf(vault + "apple-pay/token.json", vault + "token/update"), apiCalls())
     }
 
