@@ -12,7 +12,8 @@ the iOS XCFramework/SPM package.
 ### Added
 
 - **Apple Pay subscriptions from Compose Multiplatform (iOS 16).** Two ways to enrol: the SDK places the
-  first payment, or it returns the mandate only and your backend places it. Typed results and terms.
+  first payment, or it returns the mandate only and your backend places it. Typed results and terms; the
+  mandate carries the schedule the sheet showed (trial window, first regular instalment).
 
 ### Changed
 

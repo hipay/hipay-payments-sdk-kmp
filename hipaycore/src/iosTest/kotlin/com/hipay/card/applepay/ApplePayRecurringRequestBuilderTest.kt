@@ -453,7 +453,7 @@ class ApplePayRecurringRequestBuilderTest {
         val deferred = terms(RecurringPlan.DEFERRED, regular(startDate = "2026-11-15"))
         val checked = resolveRecurringTerms(deferred, "EUR", today)
         val far = ResolvedRecurringTerms(
-            checked.plan, checked.currency, checked.paymentDescription, checked.trial,
+            checked.today, checked.plan, checked.currency, checked.paymentDescription, checked.trial,
             ResolvedBilling(
                 checked.regular.label, checked.regular.amount, checked.regular.unit, checked.regular.count,
                 HiPayDate(1_000_000, 1, 1), null,

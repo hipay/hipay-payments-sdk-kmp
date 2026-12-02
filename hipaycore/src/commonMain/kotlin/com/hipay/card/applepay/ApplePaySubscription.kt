@@ -211,7 +211,7 @@ internal class TokenOnlyAuthorization(
         if (tokenObtained) return WalletVerdict(succeeded = false)
         if (paymentData.isNullOrEmpty()) throw unreadablePaymentToken()
         val mandate = try {
-            withTimeout(deadlineMs) { coordinator.recurringMandate(paymentData, applePayConfig) }
+            withTimeout(deadlineMs) { coordinator.recurringMandate(paymentData, applePayConfig, terms) }
         } catch (_: TimeoutCancellationException) {
             throw tokenNotObtained()
         }
