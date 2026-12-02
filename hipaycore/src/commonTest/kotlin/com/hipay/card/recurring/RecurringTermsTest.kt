@@ -118,6 +118,19 @@ class RecurringTermsTest {
         assertEquals(0L, resolved.total.minorUnits)
     }
 
+    // The end of the subscription is excluded: twelve monthly payments from 17 December end a year later.
+    @Test
+    fun bounded_twelveMonthlyPayments_endOneYearAfterTheStart() {
+        val resolved = resolve(
+            terms(
+                plan = RecurringPlan.BOUNDED,
+                regularBilling = regular(startDate = "2026-12-17", endDate = "2027-12-17"),
+            ),
+        )
+        assertDay(HiPayDate(2026, 12, 17), resolved.regular.startDate)
+        assertDay(HiPayDate(2027, 12, 17), resolved.regular.endDate)
+    }
+
     // --- Sheet of a trial plan (one test per Examples row) ---------------------------------------
 
     private fun assertTrialSheet(amount: String, totalMinorUnits: Long) {
