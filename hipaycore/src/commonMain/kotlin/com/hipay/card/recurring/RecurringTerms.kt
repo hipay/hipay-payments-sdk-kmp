@@ -37,8 +37,10 @@ public class RecurringTerms(
 public enum class RecurringPlan { SIMPLE, TRIAL, DEFERRED, BOUNDED }
 
 /**
- * The recurring instalment, [amount] per [intervalCount] [interval]s. [startDate] is the first payment,
- * [endDate] the last, both `YYYY-MM-DD` when the plan takes them.
+ * The recurring instalment, [amount] per [intervalCount] [interval]s, dates as `YYYY-MM-DD` when the
+ * plan takes them. [startDate] is the first payment; [endDate] is the end of the subscription,
+ * excluded: the last payment falls one interval before it. Twelve monthly payments from 2026-12-17
+ * end on 2027-12-17 (last payment 2027-11-17), and the Apple Pay sheet reads 12 months.
  */
 public class RecurringBilling(
     public val label: String,
@@ -144,7 +146,7 @@ internal fun resolveRecurringTerms(
         ResolvedBilling(trial.label, amount, unit, count, today, end)
     }
 
-    // The trial fixes the regular start; the last payment is at least one interval after the first.
+    // The trial fixes the regular start; the end comes at least one interval after it: one payment at least.
     val startDate = trial?.endDate ?: regularStart
     val regularEnd = regular.endDate?.let {
         val earliest = (startDate ?: today).plus(regular.interval, regular.intervalCount)
