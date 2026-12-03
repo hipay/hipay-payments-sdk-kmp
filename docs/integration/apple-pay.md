@@ -183,8 +183,8 @@ val result = runHiPayApplePayPayment(
 On Android `runHiPayApplePayPayment` throws `UnsupportedOperationException` — gate on
 `hiPayApplePaySupported()`.
 
-**Sign the order exactly as you sign a card order.** `ApplePayOrder.signature` is computed by your
-backend; the SDK never computes one and your passphrase must never reach the app. If your account
+**Sign the order exactly as you sign a card order** ([Order signature](../order-signature.md)).
+`ApplePayOrder.signature` is computed by your backend; the SDK never computes one and your passphrase must never reach the app. If your account
 requires signed orders, an unsigned wallet order is refused just like an unsigned card order.
 
 **A closed sheet is not an error.** `cancelled` is the payer's normal way out; only invalid input and

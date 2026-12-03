@@ -367,12 +367,11 @@ For a backend that captures orders itself: `controller.authorize(...)`, `authori
 > so you can get a first end-to-end **stage** payment from copy-paste, before wiring your backend.
 > Delete it before release.
 >
-> **The hash algorithm must match your HiPay account** (Stage ▸ Integration ▸ Security ▸ signature
-> algorithm): this helper uses **SHA-1** — if your account is set to SHA-256/512 the request is
-> rejected (HTTP 401), so swap `Insecure.SHA1` for `SHA256`/`SHA512` accordingly. The signed string
-> must also **exactly** equal the `orderId` / `amount` / `currency` you pass to `pay(...)` (e.g.
-> amount `"10.00"`, not `"10"`). This is the SDK's HS auth (`Authorization: HS base64(username:signature)`)
-> — the signature replaces the password on the wire, so a wrong algorithm fails authentication.
+> **The signature is always SHA-1**, whatever hashing algorithm your account is set to, and it signs
+> the amount formatted like `number_format(amount, 2)` (`"1200"` → `"1,200.00"`): see
+> [Order signature](../order-signature.md). `orderId` and `currency` must equal what you pass to
+> `pay(...)`. This is the SDK's HS auth (`Authorization: HS base64(username:signature)`): a wrong
+> signature fails authentication (HTTP 401).
 
 ```swift
 import CryptoKit
@@ -385,8 +384,20 @@ enum StageSignature {
 
     // HiPay HS scheme: SHA-1(orderId + amount + currency + passphrase), lowercase hex.
     static func compute(orderId: String, amount: String, currency: String) -> String {
-        let input = orderId + amount + currency + passphrase
+        let input = orderId + signedAmount(amount) + currency + passphrase
         return Insecure.SHA1.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // The gateway signs the amount like number_format(amount, 2): "1200" → "1,200.00".
+    private static func signedAmount(_ amount: String) -> String {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.numberStyle = .decimal
+        f.groupingSeparator = ","; f.groupingSize = 3; f.usesGroupingSeparator = true
+        f.decimalSeparator = "."
+        f.minimumFractionDigits = 2; f.maximumFractionDigits = 2
+        f.roundingMode = .halfUp
+        return f.string(from: NSDecimalNumber(string: amount)) ?? amount
     }
 }
 ```
