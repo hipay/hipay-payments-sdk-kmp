@@ -29,6 +29,10 @@ the iOS XCFramework/SPM package.
 - **The order options refuse the recurring payment flag** as a custom field: the SDK sets it itself.
 - **A closed pending-payment entry no longer reopens on refresh**, sales included.
 
+### Fixed
+
+- **The expired card message is shorter**: "Card expired" ("Carte expirée", "Carta scaduta").
+
 ## 1.2.0
 
 ### Added
