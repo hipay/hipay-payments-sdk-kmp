@@ -65,7 +65,7 @@ class CmpStringsTest {
             CardEntryStringKey.ERROR_INVALID_NUMBER to "Invalid card number",
             CardEntryStringKey.ERROR_INCOMPLETE_NUMBER to "Card number is incomplete",
             CardEntryStringKey.ERROR_INVALID_EXPIRY to "Invalid expiry date",
-            CardEntryStringKey.ERROR_EXPIRED to "This card has expired",
+            CardEntryStringKey.ERROR_EXPIRED to "Card expired",
             CardEntryStringKey.ERROR_INVALID_CVV to "Invalid CVV",
             CardEntryStringKey.ERROR_INCOMPLETE_CVV to "CVV is incomplete",
             CardEntryStringKey.ERROR_HOLDER_TOO_LONG to "Cardholder name is too long",
@@ -124,7 +124,7 @@ class CmpStringsTest {
         assertEquals("Nome del titolare", cmpString(CardEntryStringKey.LABEL_HOLDER, "it"))
         assertEquals("Scadenza", cmpString(CardEntryStringKey.LABEL_EXPIRY, "it"))
         assertEquals("MM/AA", cmpString(CardEntryStringKey.PLACEHOLDER_EXPIRY, "it"))
-        assertEquals("Questa carta è scaduta", cmpString(CardEntryStringKey.ERROR_EXPIRED, "it"))
+        assertEquals("Carta scaduta", cmpString(CardEntryStringKey.ERROR_EXPIRED, "it"))
         assertEquals("Carte salvate", cmpString(CardEntryStringKey.LABEL_SAVED_CARDS, "it"))
         assertEquals(
             "Pagamento rifiutato. Prova un'altra carta o inseriscine una nuova.",
