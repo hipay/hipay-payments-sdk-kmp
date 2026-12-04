@@ -260,6 +260,8 @@ internal fun CmpCardEntry(
                         .blurring(controller, Field.EXPIRY),
                     isError = controller.expiryErrorKey != null,
                 )
+                // Each error sits under its own field, inside its column.
+                ErrorText(controller.expiryErrorKey)
             }
             // CVC — shown-disabled when not required; "ⓘ" toggles the full-width info text (11.2).
             Column(modifier = Modifier.weight(1f)) {
@@ -301,11 +303,9 @@ internal fun CmpCardEntry(
                         }
                     }
                 }
+                ErrorText(controller.cvcErrorKey)
             }
         }
-        // Expiry/CVC errors full width below the row (11.2), between the fields and the info.
-        ErrorText(controller.expiryErrorKey)
-        ErrorText(controller.cvcErrorKey)
         // CVV help as a full-width inline text (no popup, 11.2), toggled by "ⓘ".
         if (controller.isCvcRequired && showCvvInfo) {
             Text(
