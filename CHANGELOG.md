@@ -18,7 +18,8 @@ the iOS XCFramework/SPM package.
 - **The order amount follows the decimals of its currency (ISO 4217)**: `"10.00"` in EUR, `"1200"` in JPY.
 - **Card and Apple Pay authorization on Compose Multiplatform, Android and Swift**: `authorize()` places an
   order your backend captures or cancels, with 3DS in the SDK, and the controller follows it in
-  `authorizations`. See the Authorization and capture page.
+  `authorizations`. Without the card component, Swift's `requestCardOrder` takes
+  `operation: .authorization`, as Kotlin's `OrderRequest` already did. See the Authorization and capture page.
 
 ### Deprecated
 
