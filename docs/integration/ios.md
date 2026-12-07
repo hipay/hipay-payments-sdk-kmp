@@ -424,6 +424,21 @@ import HiPayCore
 
 A complete, runnable example is the demo at `src/HiPay-SDK-ios-Demo` (`PaymentScreen.swift`).
 
+### Authorization without the card component (headless / advanced)
+
+`HiPayPayment.requestCardOrder(...)` places an `Authorization` with `operation: .authorization`
+(default `.sale`); your backend captures or cancels it, see
+[Authorization and capture](../authorization-and-capture.md). Nothing follows it: a lost response or
+a gateway `5xx` throws, and your backend reconciles by `orderId`. 3DS is handled as above.
+
+```swift
+let tx = try await HiPayPayment(configuration: config).requestCardOrder(
+    orderId: orderId, amount: "10.00", description: "Order \(orderId)",
+    cardToken: token.token, redirectScheme: "myapp", signature: signatureFromYourBackend,
+    operation: .authorization
+)
+```
+
 ## Crash reports and symbols
 
 `HiPayPayments.xcframework` ships a `.dSYM` next to the framework in every slice. Xcode embeds and

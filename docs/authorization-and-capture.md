@@ -46,9 +46,15 @@ Every call places an `Authorization`; only the token changes:
 
 The token stays in memory: the SDK never persists it outside a saved card, and never logs it. It
 comes back whatever the outcome: reuse a reusable token only once your server has checked the order
-at `116`. A
-second `authorize()` while a payment is in flight on the same controller is refused, and no order is
-placed.
+at `116`.
+
+A second `authorize()` while a payment is in flight on the same controller is refused, and no order
+is placed.
+
+Without the card component (headless, advanced), you place the order yourself: see the headless
+sections of the [Compose Multiplatform](integration/cmp.md#headless-core-advanced) and
+[iOS](integration/ios.md#authorization-without-the-card-component-headless-advanced) guides. No
+automatic follow-up there: your backend reconciles by `orderId`.
 
 ## Apple Pay
 
