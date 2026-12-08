@@ -2,6 +2,54 @@
 
 This page lists what changes for your integration when you move to a new SDK version.
 
+## To 1.3.0
+
+### Android
+
+**The order amount must have exactly the decimals of its currency (ISO 4217).** `"10.00"` in EUR is
+unchanged; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. Send the
+amount your backend signs, as typed: the SDK never rewrites it. See [Order signature](reference/order-signature.md).
+
+**`recurring_payment` is refused as a custom order field**: the SDK sets it itself. Building the options
+with it now fails with a `VALIDATION` error.
+
+**A closed interrupted-payment entry no longer reopens on refresh**, sales included.
+
+**New: authorization and capture.** See [Authorization and capture](reference/authorization-and-capture.md).
+
+### iOS
+
+**The order amount must have exactly the decimals of its currency (ISO 4217).** `"10.00"` in EUR is
+unchanged; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. Send the
+amount your backend signs, as typed: the SDK never rewrites it. See [Order signature](reference/order-signature.md).
+
+**`recurring_payment` is refused as a custom order field**: the SDK sets it itself. Building the options
+with it now fails with a `VALIDATION` error.
+
+**A closed interrupted-payment entry no longer reopens on refresh**, sales included.
+
+**New: authorization and capture.** See [Authorization and capture](reference/authorization-and-capture.md).
+
+**New: Apple Pay subscriptions (iOS 16).** See [Apple Pay subscriptions](reference/apple-pay-subscriptions.md).
+
+### Compose Multiplatform
+
+**The order amount must have exactly the decimals of its currency (ISO 4217).** `"10.00"` in EUR is
+unchanged; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. Send the
+amount your backend signs, as typed: the SDK never rewrites it. See [Order signature](reference/order-signature.md).
+
+**`recurring_payment` is refused as a custom order field**: the SDK sets it itself. Building the options
+with it now fails with a `VALIDATION` error.
+
+**A closed interrupted-payment entry no longer reopens on refresh**, sales included.
+
+**`createPendingPaymentStore` is deprecated on iOS**: use `rememberHiPayPaymentRecovery`. It keeps working
+and reads the same entries.
+
+**New: authorization and capture.** See [Authorization and capture](reference/authorization-and-capture.md).
+
+**New: Apple Pay subscriptions (iOS 16).** See [Apple Pay subscriptions](reference/apple-pay-subscriptions.md).
+
 ## To 1.2.0
 
 ### Android
