@@ -1,11 +1,17 @@
 {
-  "folder": "mobile-sdk",
+  "folders": {
+    "guide": "guides/online-payments/mobile-sdk",
+    "reference": "references/sdk/mobile-sdk"
+  },
+  "legacyFolders": [
+    "mobile-sdk"
+  ],
   "versionedSite": "https://hipay.github.io/hipay-payments-sdk-kmp/latest/",
   "guide": [
     {
       "source": "guide/overview.md",
       "group": [
-        "Guide",
+        "Guides",
         "Online Payments",
         "Accept payments"
       ],
@@ -17,7 +23,7 @@
     {
       "source": "guide/apple-pay-app.md",
       "group": [
-        "Guide",
+        "Guides",
         "Online Payments",
         "Add payment methods",
         "Apple Pay"
@@ -57,6 +63,9 @@
         ]
       },
       "reference/apple-pay.md",
+      "reference/apple-pay-subscriptions.md",
+      "reference/authorization-and-capture.md",
+      "reference/order-signature.md",
       "reference/privacy.md",
       "reference/accessibility.md",
       "reference/stage-testing.md"

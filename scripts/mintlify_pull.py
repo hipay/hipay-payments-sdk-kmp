@@ -7,26 +7,25 @@ The reverse of scripts/mintlify_convert.py. The docs team reviews and edits the 
 the Mintlify web editor; this script turns their pages back into MkDocs Markdown so that MkDocs stays
 the single source, and the next generation contains their edits.
 
-For each page listed in docs/mintlify-map.json, it reads <public-docs-repo>/<folder>/<page>.mdx and
-rewrites docs/<page>.md:
+For each page listed in docs/mintlify-map.json, it reads <public-docs-repo>/<slug>.mdx (falling back
+to the legacy mobile-sdk/<page>.mdx before the first migration) and rewrites docs/<page>.md:
   1. front matter title -> H1; the generated-from comment and the version notice are dropped
      (the forward converter adds them back);
   2. Mintlify components -> MkDocs Material syntax (callouts, tabs, steps, accordions, code options);
-  3. Mintlify links -> relative MkDocs links; MDX escapes undone;
+  3. links to our pages (current or legacy ids) -> relative MkDocs links, other /x links ->
+     https://docs.hipay.com/x; MDX escapes undone;
   4. shared fragments, copied into each page on Mintlify, are folded back into their own file.
 
 Review the result with `git diff docs/` before committing. A component the forward converter never
 emits stops the run instead of being dropped: add its mapping to both scripts first.
 """
 import html
-import json
 import posixpath
 import re
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-DOCS = REPO / "docs"
+from mintlify_common import DOCS, REPO, fail, legacy_slugs, load_map, owned_prefixes, slug
 
 # Mintlify callout component (<Note>) -> MkDocs admonition type (`!!! note`).
 CALLOUTS = {"Note": "note", "Warning": "warning", "Tip": "tip", "Info": "info"}
@@ -36,27 +35,6 @@ SUPPORTED = set(CALLOUTS) | {"CodeGroup", "Tabs", "Tab", "Steps", "Step", "Accor
                              "table", "thead", "tbody", "tr", "th", "td", "colgroup", "col"}
 
 INCLUDE = re.compile(r'^--8<-- "([^"]+)"$')
-
-
-def fail(msg):
-    """Stop with a message: a half-pulled docs tree is worse than none."""
-    sys.exit(f"mintlify_pull: {msg}")
-
-
-def load_map():
-    """Read docs/mintlify-map.json and return it with the flat list of published sources."""
-    m = json.loads((DOCS / "mintlify-map.json").read_text())
-    pages = [g["source"] for g in m["guide"]]
-
-    def walk(items):
-        for it in items:
-            if isinstance(it, str):
-                pages.append(it)
-            else:
-                walk(it["pages"])
-
-    walk(m["reference"]["pages"])
-    return m, pages
 
 
 def indent(text, n=4):
@@ -258,21 +236,27 @@ def convert_text(text):
 def unescape_and_relink(text, source, m, published):
     """Undo the MDX escapes and turn Mintlify links back into MkDocs links, outside code.
 
-    /mobile-sdk/<page>#anchor          -> relative link to docs/<page>.md
-    versioned MkDocs site + <page>/    -> relative link to docs/<page>.md
-    /x (another page of the public docs) -> https://docs.hipay.com/x
+    /<slug of a page>#anchor (current or legacy id) -> relative link to docs/<page>.md
+    versioned MkDocs site + <page>/                -> relative link to docs/<page>.md
+    /x (another page of the public docs)           -> https://docs.hipay.com/x
     """
     base = posixpath.dirname(source)
-    folder = "/" + m["folder"] + "/"
     site = m["versionedSite"]
+    # Page id -> source, for every page of the map, under its current and legacy ids.
+    ours = {}
+    for s in published:
+        ours["/" + slug(m, s)] = s
+        for old in legacy_slugs(m, s):
+            ours["/" + old] = s
 
     def repl(match):
         label, target = match.group(1), match.group(2)
         path, _, anchor = target.partition("#")
         frag = f"#{anchor}" if anchor else ""
-        if path.startswith(folder):
-            dest = path[len(folder):] + ".md"
-            return f"[{label}]({posixpath.relpath(dest, base)}{frag})"
+        if path in ours:
+            return f"[{label}]({posixpath.relpath(ours[path], base)}{frag})"
+        if path.startswith(tuple("/" + p for p in owned_prefixes(m))):
+            fail(f"{source}: link to a mobile SDK page that is not in the map: {target}")
         if path.startswith(site) and path != site:
             dest = path[len(site):].rstrip("/") + ".md"
             return f"[{label}]({posixpath.relpath(dest, base)}{frag})"
@@ -366,13 +350,14 @@ def fold_snippets(pulled):
 def main():
     if len(sys.argv) != 2:
         fail("usage: mintlify_pull.py <public-docs-repo>")
-    root = Path(sys.argv[1]) / json.loads((DOCS / "mintlify-map.json").read_text())["folder"]
+    root = Path(sys.argv[1])
     m, pages = load_map()
     pulled = {}
     for source in pages:
-        mdx = root / (source[:-3] + ".mdx")
-        if not mdx.is_file():
-            fail(f"missing on the public docs: {mdx}")
+        candidates = [root / (slug(m, source) + ".mdx")] + [root / (old + ".mdx") for old in legacy_slugs(m, source)]
+        mdx = next((c for c in candidates if c.is_file()), None)
+        if not mdx:
+            fail(f"missing on the public docs: {candidates[0]}")
         pulled[source] = pull(source, mdx, m, set(pages))
     fold_snippets(pulled)
     for source, md in pulled.items():
