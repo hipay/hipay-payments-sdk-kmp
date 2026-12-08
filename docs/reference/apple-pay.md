@@ -160,12 +160,16 @@ The SDK presents the Apple Pay sheet. One call presents it, tokenizes the author
 
     On Android, `runHiPayApplePayPayment` throws `UnsupportedOperationException`: check `hiPayApplePaySupported()` first.
 
-Sign the order as you sign a card order: `signature` is computed by your backend, the SDK never computes one, and your passphrase never reaches the app. If your account requires signed orders, an unsigned Apple Pay order is refused like an unsigned card order.
+Sign the order as you sign a card order ([Order signature](order-signature.md)): `signature` is computed by your backend, the SDK never computes one, and your passphrase never reaches the app. If your account requires signed orders, an unsigned Apple Pay order is refused like an unsigned card order.
 
 `cancelled` is the customer's normal way out, not an error. Only invalid input and an unreachable gateway throw. A second call while a payment is in progress fails immediately without presenting a second sheet, so a double tap cannot create two orders.
 
 !!! warning "The order is never retried"
     The SDK submits the order once. If the outcome cannot be determined, it says so instead of resubmitting, since a retry could authorize the payment twice. Reconcile on the same `orderId`.
+
+To capture later from your backend, authorize instead of paying: see [Authorization and capture](authorization-and-capture.md).
+
+For a subscription, see [Apple Pay subscriptions](apple-pay-subscriptions.md).
 
 ## Optional gateway parameters
 

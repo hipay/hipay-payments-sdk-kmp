@@ -9,7 +9,7 @@ Available on Compose Multiplatform (Android and iOS), native Android and native 
 names and results.
 
 **The SDK never captures.** A capture needs your **private** API credentials, which must never ship
-in an app. Measured on stage, the gateway refuses a capture made with the app's credentials (`401`,
+in an app. The gateway refuses a capture made with the app's credentials (`401`,
 "Insufficient Privilege").
 
 ## Card
@@ -52,8 +52,9 @@ A second `authorize()` while a payment is in flight on the same controller is re
 is placed.
 
 Without the card component (headless, advanced), you place the order yourself: see the headless
-sections of the [Compose Multiplatform](integration/cmp.md#headless-core-advanced) and
-[iOS](integration/ios.md#authorization-without-the-card-component-headless-advanced) guides. No
+sections of the [Android](android-advanced-integration.md#authorization-without-the-card-component),
+[Compose Multiplatform](cmp-advanced-integration.md#authorization-without-the-card-component) and
+[iOS](ios-advanced-integration.md#authorization-without-the-card-component) pages. No
 automatic follow-up there: your backend reconciles by `orderId`.
 
 ## Apple Pay
@@ -71,6 +72,9 @@ token, use the Apple Pay subscription flows. On Android the function throws
 The order is recorded in the recovery store of the account that placed it: follow it with the
 recovery API on that account, `hiPayApplePayAccountConfig(config, applePayConfig)` in Kotlin,
 `applePay.recoveryConfiguration(for: configuration)` in Swift.
+
+Apple Pay subscriptions place a `Sale` only, with no authorization variant: see
+[Apple Pay subscriptions](apple-pay-subscriptions.md).
 
 ## Capture and cancel
 

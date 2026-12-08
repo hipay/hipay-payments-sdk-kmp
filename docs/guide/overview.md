@@ -25,8 +25,8 @@ Before you integrate the SDK, make sure you have the following accounts, credent
 
 - **A HiPay test account and a production account**: to get them, contact your account manager or write to [support@hipay.com](mailto:support@hipay.com).
 - **Public API credentials, used by the app**: you find them in the HiPay Console _"Old interface > Integration"_ section. Repeat this for your test account and for your production account.
-- **A backend that computes the signature of each order**: this runs on your own server, which uses the secret passphrase of your HiPay account to sign each order.
-- **A notification URL that receives the final status of each payment**: you set it in the HiPay Console _"Old interface > Integration"_ section. For details, see [server-to-server notifications](https://docs.hipay.com/webhooks).
+- **A backend that computes the signature of each order**: this runs on your own server, which uses the secret passphrase of your HiPay account to sign each order. See [Order signature](../reference/order-signature.md).
+- **A notification URL that receives the final status of each payment**: you set it in the HiPay Console _"Old interface > Integration"_ section. For details, see [server-to-server notifications](https://docs.hipay.com/references/api/webhooks).
 - **A URL scheme for your app, to return from a 3DS challenge**: you declare it in your app configuration. The steps are described in the 3DS section for your platform.
 - **For Apple Pay, an Apple Developer account and a certificate**: the setup is explained in [Apple Pay - App](apple-pay-app.md).
 
@@ -59,6 +59,4 @@ notification remains the source of truth for the payment status: base your order
 
 ## Test, then go live
 
-Use your test account and the [test cards](https://docs.hipay.com/payment-method-tests) in the stage
-environment. To go live, switch the SDK to the production environment, use the public credentials of
-your production account, and have your backend sign orders with the production passphrase.
+Use your test account and the [test cards](https://docs.hipay.com/guides/online-payments/payment-methods/payment-method-tests) in the stage environment. To go live, switch the SDK to the production environment, use the public credentials of your production account, and have your backend sign orders with the production passphrase.

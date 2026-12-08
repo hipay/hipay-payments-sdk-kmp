@@ -4,6 +4,8 @@ This page lists what to prepare before integrating Apple Pay in your iOS app wit
 
 Apple Pay is available on iOS only. On Android, the Apple Pay button of the Compose Multiplatform SDK renders nothing, so the same shared code runs on both platforms.
 
+Apple Pay subscriptions also need iOS 16, a public https endpoint that receives Apple's token notifications and an https page where the customer manages the subscription: see [Apple Pay subscriptions](../reference/apple-pay-subscriptions.md).
+
 ## Which certificate
 
 An app always uses **your own** Apple Pay Payment Processing certificate. The HiPay certificate covers websites only.
@@ -40,7 +42,7 @@ An app always uses **your own** Apple Pay Payment Processing certificate. The Hi
 </tbody>
 </table>
 
-The web integration is described in [Apple Pay - Web](https://docs.hipay.com/apple-pay-web).
+The web integration is described in [Apple Pay - Web](https://docs.hipay.com/guides/online-payments/payment-methods/apple-pay-web).
 
 ## Set up Apple Pay for your app
 

@@ -99,10 +99,7 @@ build. The same `withOptions` exists on `ApplePayOrder`: a wallet payment ends i
 `currency`), the card token, the return URLs, and the customer/shipping blocks, which have typed
 parameters. `OrderOptions.RESERVED_FIELDS` is the full list.
 
-PSD2 / 3DS2 data the SDK does not model, such as `merchant_risk_statement`, `previous_auth_info` or
-`account_info`, can be sent with `custom(...)` under their gateway names. See the
-[HiPay Order API reference](https://docs.hipay.com/accept-payments-with-order-api)
-for their content.
+PSD2 / 3DS2 data the SDK does not model, such as `merchant_risk_statement`, `previous_auth_info` or `account_info`, can be sent with `custom(...)` under their gateway names. See the [HiPay Order API reference](https://docs.hipay.com/guides/online-payments/accept-payments/order-api) for their content.
 
 !!! warning "`notifyUrl` is not covered by the order signature"
     `notifyUrl` overrides your account configuration and is **not covered by the order signature**,
@@ -287,3 +284,17 @@ asked, never that the payment failed. The entry is kept, so retry later.
 !!! note "Not the source of truth"
     Payment finality remains the server-to-server notification. This API lets your app re-open the
     right screen and never conclude "failed" from an interruption.
+
+## Authorization and capture
+
+For a backend that captures orders itself. Your backend captures or cancels with its private
+credentials; the SDK cannot.
+
+| Call | What it does |
+|---|---|
+| `controller.authorize(...)` | Places an `Authorization` order with 3DS in the SDK; returns the token, reference and transaction. |
+| `controller.authorizations` / `pollAuthorizations()` | The orders it authorized, followed while the card view is on screen. |
+| `controller.refreshAuthorization(orderId)` / `acknowledgeAuthorization(orderId)` | Reads an authorization now / forgets it once recorded. |
+| `authorizeHiPayApplePayPayment(...)` | Apple Pay authorization (iOS), followed through the [recovery API](#interrupted-payments) with `hiPayApplePayAccountConfig(config, applePayConfig)`. |
+
+Details, the token cases, limits and statuses: [Authorization and capture](authorization-and-capture.md).

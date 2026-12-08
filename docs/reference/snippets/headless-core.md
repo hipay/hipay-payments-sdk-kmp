@@ -66,3 +66,9 @@ If you send only the first, an order carrying a reusable token is classified on 
 which can surface as a recurring payment. Neither parameter makes the transaction recurring: a
 recurring (merchant-initiated) payment is declared with `recurring_payment` and `eci = 9`, and the
 SDK sends neither. `eci` stays 7.
+
+### Authorization without the card component
+
+`operation = Operation.AUTHORIZATION` on the `OrderRequest` places an `Authorization` that your
+backend captures or cancels. Nothing follows it automatically: your backend reconciles by `orderId`.
+See [Authorization and capture](authorization-and-capture.md).

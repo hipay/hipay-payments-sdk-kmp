@@ -76,6 +76,18 @@ exclude_docs: |
 validation:
   anchors: warn
 
+# Pages moved in 1.3.0: the old URLs of the versioned site keep working.
+plugins:
+  - search
+  - redirects:
+      redirect_maps:
+        integration/android.md: reference/android-integration.md
+        integration/ios.md: reference/ios-integration.md
+        integration/cmp.md: reference/cmp-integration.md
+        integration/apple-pay.md: reference/apple-pay.md
+        privacy.md: reference/privacy.md
+        accessibility.md: reference/accessibility.md
+
 nav:
   - Home: index.md
   - Guide:
@@ -96,10 +108,11 @@ nav:
           - Integration: reference/cmp-integration.md
           - Advanced integration: reference/cmp-advanced-integration.md
       - Apple Pay: reference/apple-pay.md
+      - Apple Pay subscriptions: reference/apple-pay-subscriptions.md
+      - Authorization and capture: reference/authorization-and-capture.md
+      - Order signature: reference/order-signature.md
       - Privacy and store declarations: reference/privacy.md
       - Accessibility: reference/accessibility.md
       - Testing on stage: reference/stage-testing.md
-      - Authorization and capture: authorization-and-capture.md
-      - Order signature: order-signature.md
   - Upgrading: upgrading.md
   - Changelog: changelog.md

@@ -1,6 +1,6 @@
 # iOS advanced integration
 
-This page covers transaction lookup and manual 3DS confirmation with the headless `HiPayCore` API.
+This page covers transaction lookup, manual 3DS confirmation and authorization without the card component with the headless `HiPayCore` API.
 
 ## Transaction lookup
 
@@ -43,3 +43,19 @@ import HiPayCore
 ```
 
 The outcome is always confirmed with the server; never trust the redirect parameters as the result.
+
+## Authorization without the card component
+
+`HiPayPayment.requestCardOrder(...)` places an `Authorization` with `operation: .authorization`
+(default `.sale`); your backend captures or cancels it, see
+[Authorization and capture](authorization-and-capture.md). Nothing follows it: a lost response or
+a gateway `5xx` throws, and your backend reconciles by `orderId`. Handle 3DS as in
+[Manual 3DS confirmation](#manual-3ds-confirmation).
+
+```swift
+let tx = try await HiPayPayment(configuration: config).requestCardOrder(
+    orderId: orderId, amount: "10.00", description: "Order \(orderId)",
+    cardToken: token.token, redirectScheme: "myapp", signature: signatureFromYourBackend,
+    operation: .authorization
+)
+```

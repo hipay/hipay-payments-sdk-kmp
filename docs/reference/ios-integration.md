@@ -88,10 +88,7 @@ gateway refuses an invented name passed to `custom`.
 `currency`), the card token, the return URLs, and the customer/shipping blocks, which have typed
 parameters.
 
-PSD2 / 3DS2 data the SDK does not model, such as `merchant_risk_statement`, `previous_auth_info` or
-`account_info`, can be sent in `HiPayOrderOptions.custom` under their gateway names. See the
-[HiPay Order API reference](https://docs.hipay.com/accept-payments-with-order-api)
-for their content.
+PSD2 / 3DS2 data the SDK does not model, such as `merchant_risk_statement`, `previous_auth_info` or `account_info`, can be sent in `HiPayOrderOptions.custom` under their gateway names. See the [HiPay Order API reference](https://docs.hipay.com/guides/online-payments/accept-payments/order-api) for their content.
 
 !!! warning "`notifyUrl` is not covered by the order signature"
     `notifyUrl` overrides your account configuration and is **not covered by the order signature**,
@@ -260,3 +257,11 @@ asked, never that the payment failed. The entry is kept, so retry later.
 !!! note "Not the source of truth"
     Payment finality remains the server-to-server notification. This API lets your app re-open the
     right screen and never conclude "failed" from an interruption.
+
+## Authorization and capture
+
+For a backend that captures orders itself: `controller.authorize(...)`, `authorizations`, `pollAuthorizations()`,
+`refreshAuthorization(orderId:)`, `acknowledgeAuthorization(orderId:)` and
+`HiPayApplePayPayment.authorize(...)` place and follow an
+`Authorization` order your backend captures or cancels. See
+[Authorization and capture](authorization-and-capture.md).
