@@ -92,7 +92,7 @@ internal fun buildPaymentRequest(
     return request
 }
 
-private fun isRecurringSupported(): Boolean = NSProcessInfo.processInfo.isOperatingSystemAtLeastVersion(
+internal fun isRecurringSupported(): Boolean = NSProcessInfo.processInfo.isOperatingSystemAtLeastVersion(
     cValue<NSOperatingSystemVersion> {
         majorVersion = 16
         minorVersion = 0

@@ -1,6 +1,5 @@
 package com.hipay.card.applepay
 
-import com.hipay.card.recurring.HiPayDate
 import com.hipay.card.recurring.RecurringBilling
 import com.hipay.card.recurring.RecurringInterval
 import com.hipay.card.recurring.RecurringPlan
@@ -50,7 +49,7 @@ class RecurringFirstPaymentTest {
         privateKeyPassword = "p12pass",
         merchantDisplayName = "MyShop",
     )
-    private val today = HiPayDate(2026, 10, 20)
+    private val today = "2026-10-20"
 
     /** Every call, in order: "tokenize", "update" or "order". Monitoring traffic is ignored. */
     private val calls = mutableListOf<String>()
@@ -99,8 +98,8 @@ class RecurringFirstPaymentTest {
 
     private fun terms(
         plan: RecurringPlan = RecurringPlan.SIMPLE,
-        startDate: HiPayDate? = null,
-        endDate: HiPayDate? = null,
+        startDate: String? = null,
+        endDate: String? = null,
         trialBilling: TrialBilling? = null,
     ): ResolvedRecurringTerms = resolveRecurringTerms(
         RecurringTerms(
@@ -250,7 +249,7 @@ class RecurringFirstPaymentTest {
 
     @Test
     fun boundedImmediate_completed_accepted() = runTest {
-        val result = firstPayment(coordinator(), terms(RecurringPlan.BOUNDED, endDate = HiPayDate(2027, 9, 20)))
+        val result = firstPayment(coordinator(), terms(RecurringPlan.BOUNDED, endDate = "2027-09-20"))
 
         assertMandate(assertIs<RecurringFirstPaymentResult.Accepted>(result).mandate)
         assertEquals(listOf("tokenize", "order"), calls)
@@ -294,18 +293,37 @@ class RecurringFirstPaymentTest {
 
     // --- Gateway error --------------------------------------------------------------------------
 
+    // A structured refusal or a 4xx: the gateway refused the order, the error stands, no mandate.
     @Test
-    fun gatewayError_exceptionUnchanged_noMandate() = runTest {
+    fun gatewayRefusal_exceptionUnchanged_noMandate() = runTest {
         listOf(
             Triple(ECHOING_ERROR, HttpStatusCode.BadRequest, HiPayErrorCode.API),
             Triple("", HttpStatusCode.BadRequest, HiPayErrorCode.CLIENT),
-            Triple(ECHOING_ERROR, HttpStatusCode.InternalServerError, HiPayErrorCode.SERVER),
         ).forEach { (body, status, code) ->
             calls.clear(); requests.clear()
             val e = assertFailsWith<HiPayException> {
                 firstPayment(coordinator(orderJson = body, orderStatus = status))
             }
             assertFailure(code, e)
+            assertEquals(listOf("tokenize", "order"), calls)
+        }
+    }
+
+    // A 5xx or an unreadable answer after the order was sent: the Sale may exist, so pending with the mandate.
+    @Test
+    fun serverErrorOrUnusableAnswer_pendingWithOrderIdAndMandate() = runTest {
+        listOf(
+            ECHOING_ERROR to HttpStatusCode.InternalServerError,
+            "" to HttpStatusCode.BadGateway,
+            "not json" to HttpStatusCode.OK,
+        ).forEach { (body, status) ->
+            calls.clear(); requests.clear()
+            val result = firstPayment(coordinator(orderJson = body, orderStatus = status))
+
+            val pending = assertIs<RecurringFirstPaymentResult.Pending>(result)
+            assertEquals("AP-1", pending.orderId)
+            assertNull(pending.transaction)
+            assertMandate(pending.mandate, reference = null)
             assertEquals(listOf("tokenize", "order"), calls)
         }
     }
@@ -350,9 +368,9 @@ class RecurringFirstPaymentTest {
     @Test
     fun wrongPlan_nothingCalled_validationNamingThePlan() = runTest {
         listOf(
-            "deferred" to terms(RecurringPlan.DEFERRED, startDate = HiPayDate(2026, 11, 15)),
+            "deferred" to terms(RecurringPlan.DEFERRED, startDate = "2026-11-15"),
             "trial" to terms(RecurringPlan.TRIAL, trialBilling = TrialBilling("Trial", "0", RecurringInterval.MONTH, 1)),
-            "bounded" to terms(RecurringPlan.BOUNDED, startDate = HiPayDate(2026, 11, 15), endDate = HiPayDate(2027, 10, 15)),
+            "bounded" to terms(RecurringPlan.BOUNDED, startDate = "2026-11-15", endDate = "2027-10-15"),
         ).forEach { (name, terms) ->
             val e = assertFailsWith<HiPayException> { firstPayment(coordinator(), terms) }
             assertEquals(HiPayErrorCode.VALIDATION, e.code)
@@ -371,7 +389,7 @@ class RecurringFirstPaymentTest {
         val e = assertFailsWith<HiPayException> { firstPayment(coordinator(), order = order(amount = "12.00")) }
 
         assertEquals(HiPayErrorCode.VALIDATION, e.code)
-        assertEquals("Apple Pay recurring: total must equal the order amount", e.message)
+        assertEquals("Apple Pay recurring: order.amount must equal the total due today", e.message)
         assertTrue(calls.isEmpty())
     }
 

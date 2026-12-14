@@ -1,6 +1,5 @@
 package com.hipay.card.applepay
 
-import com.hipay.card.recurring.HiPayDate
 import com.hipay.card.recurring.RecurringBilling
 import com.hipay.card.recurring.RecurringInterval
 import com.hipay.card.recurring.RecurringPlan
@@ -72,7 +71,7 @@ class RecurringTokenOnlyTest {
     /** A free one-month trial resolved on 2026-10-20, unless a test passes other terms. */
     private fun terms(
         plan: RecurringPlan = RecurringPlan.TRIAL,
-        startDate: HiPayDate? = null,
+        startDate: String? = null,
         trialBilling: TrialBilling? = TrialBilling("Abonnement Demo HiPay (trial)", "0", RecurringInterval.MONTH, 1),
     ): ResolvedRecurringTerms = resolveRecurringTerms(
         RecurringTerms(
@@ -85,7 +84,7 @@ class RecurringTokenOnlyTest {
             null,
         ),
         "EUR",
-        HiPayDate(2026, 10, 20),
+        "2026-10-20",
     )
 
     private suspend fun tokenOnly(
@@ -144,7 +143,7 @@ class RecurringTokenOnlyTest {
     fun deferred_mandateCarriesTheMerchantStart_noTrial() = runTest {
         val mandate = tokenOnly(
             coordinator(),
-            terms = terms(RecurringPlan.DEFERRED, startDate = HiPayDate(2026, 11, 15), trialBilling = null),
+            terms = terms(RecurringPlan.DEFERRED, startDate = "2026-11-15", trialBilling = null),
         )
 
         assertEquals("2026-11-15", mandate.regularStartDate)

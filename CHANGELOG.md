@@ -7,6 +7,18 @@ the iOS XCFramework/SPM package.
      A version heading must be EXACTLY "## x.y.z" — no date, no title. The release pipeline matches
      that line verbatim, so any suffix produces empty release notes. Put the date on the line below. -->
 
+## 1.3.0
+
+### Added
+
+- **Apple Pay subscriptions from Compose Multiplatform (iOS 16).** Two ways to enrol: the SDK places the
+  first payment, or it returns the mandate only and your backend places it. Typed results and terms; the
+  mandate carries the schedule the sheet showed (trial window, first regular instalment).
+
+### Changed
+
+- **The order options refuse the recurring payment flag** as a custom field: the SDK sets it itself.
+
 ## 1.2.0
 
 ### Added
