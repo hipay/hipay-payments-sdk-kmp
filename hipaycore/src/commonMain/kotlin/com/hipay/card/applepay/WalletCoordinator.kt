@@ -2,6 +2,11 @@
 package com.hipay.card.applepay
 
 import com.hipay.card.model.CardToken
+import com.hipay.card.recurring.RecurringPlan
+import com.hipay.card.recurring.ResolvedRecurringTerms
+import com.hipay.card.recurring.isoString
+import com.hipay.card.recurring.regularStartDate
+import com.hipay.card.recurring.orderAmountMatches
 import com.hipay.card.validation.CardNetwork
 import com.hipay.card.validation.CardNetworks
 import com.hipay.core.HiPayConfig
@@ -10,6 +15,7 @@ import com.hipay.core.HiPayException
 import com.hipay.core.gateway.GatewayClient
 import com.hipay.core.gateway.model.OrderRequest
 import com.hipay.core.gateway.model.Transaction
+import com.hipay.core.gateway.model.TransactionState
 import com.hipay.core.http.defaultHttpClientEngine
 import com.hipay.core.threeds.ThreeDSLauncher
 import com.hipay.core.threeds.ThreeDSResolver
@@ -84,6 +90,116 @@ public class WalletCoordinator internal constructor(
     internal suspend fun reusableToken(paymentData: String, applePayConfig: HiPayApplePayConfig): CardToken =
         ApplePayTokenizer(effectiveConfig(applePayConfig), engine)
             .tokenizeReusable(paymentData, applePayConfig.privateKeyPassword)
+
+    /**
+     * Enrols an immediate subscription and places its first payment: [prepareFirstRecurring] then
+     * [placeFirstRecurring].
+     */
+    @Throws(HiPayException::class, CancellationException::class)
+    internal suspend fun payFirstRecurring(
+        paymentData: String,
+        applePayConfig: HiPayApplePayConfig,
+        order: ApplePayOrder,
+        terms: ResolvedRecurringTerms,
+    ): RecurringFirstPaymentResult = placeFirstRecurring(
+        applePayConfig,
+        order,
+        prepareFirstRecurring(paymentData, applePayConfig, order, terms),
+    )
+
+    /**
+     * The first step of an immediate subscription's enrolment: checks the plan (`simple`, or `bounded`
+     * starting now: their total is the regular amount) and that the order is for the amount the sheet
+     * showed, then gets the reusable token. Returns the mandate as known before the order, without a
+     * transaction reference, so the caller holds it whatever happens to the order.
+     */
+    @Throws(HiPayException::class, CancellationException::class)
+    internal suspend fun prepareFirstRecurring(
+        paymentData: String,
+        applePayConfig: HiPayApplePayConfig,
+        order: ApplePayOrder,
+        terms: ResolvedRecurringTerms,
+    ): RecurringMandate {
+        val immediate = terms.plan == RecurringPlan.SIMPLE ||
+            (terms.plan == RecurringPlan.BOUNDED && terms.regular.startDate == null)
+        if (!immediate) {
+            throw HiPayException(
+                code = HiPayErrorCode.VALIDATION,
+                message = "Apple Pay recurring: a ${terms.plan.name.lowercase()} plan is not an immediate plan; " +
+                    "no first payment is placed",
+            )
+        }
+        if (!orderAmountMatches(order.amount, terms.total)) {
+            throw HiPayException(
+                code = HiPayErrorCode.VALIDATION,
+                message = "Apple Pay recurring: total must equal the order amount",
+            )
+        }
+        val token = reusableToken(paymentData, applePayConfig)
+        return RecurringMandate(
+            token = token.token,
+            brand = token.brand,
+            domesticNetwork = token.domesticNetwork,
+            paymentProduct = walletPaymentProduct(token),
+            pan = token.pan,
+            expiryMonth = token.cardExpiryMonth,
+            expiryYear = token.cardExpiryYear,
+            transactionReference = null,
+            regularStartDate = terms.regularStartDate.isoString(),
+            trialStartDate = terms.trial?.startDate?.isoString(),
+            trialEndDate = terms.trial?.endDate?.isoString(),
+        )
+    }
+
+    /**
+     * Places the first payment for a [mandate] from [prepareFirstRecurring]: a Sale built as [pay]
+     * builds its order, plus `recurring_payment=1`, on the same account. The outcome is decided on the
+     * transaction state; a lost order response is pending, since the customer may have been charged.
+     * A deadline is not handled here: the caller that owns it maps it to pending, with the order id and
+     * the mandate it already holds.
+     */
+    @Throws(HiPayException::class, CancellationException::class)
+    internal suspend fun placeFirstRecurring(
+        applePayConfig: HiPayApplePayConfig,
+        order: ApplePayOrder,
+        mandate: RecurringMandate,
+    ): RecurringFirstPaymentResult {
+        val base = order.callbackBaseUrl
+        val orderRequest = OrderRequest(
+            orderId = order.orderId,
+            paymentProduct = mandate.paymentProduct,
+            amount = order.amount,
+            currency = order.currency,
+            description = order.description,
+            language = order.language,
+            acceptUrl = "$base/accept",
+            declineUrl = "$base/decline",
+            pendingUrl = "$base/pending",
+            exceptionUrl = "$base/exception",
+            cancelUrl = "$base/cancel",
+            cardToken = mandate.token,
+            eci = 7,
+            authenticationIndicator = 0,
+        )
+        orderRequest.recurringPayment = true
+        order.options?.let { orderRequest.withOptions(it) }
+
+        val transaction = try {
+            GatewayClient(effectiveConfig(applePayConfig), engine).requestNewOrder(orderRequest, order.signature)
+        } catch (e: HiPayException) {
+            // No answer: the Sale may have gone through, so the backend reconciles on the order id.
+            if (e.code != HiPayErrorCode.NETWORK) throw e
+            return RecurringFirstPaymentResult.Pending(order.orderId, transaction = null, mandate = mandate)
+        }
+        val withReference = mandate.withReference(transaction.transactionReference)
+        return when (transaction.state) {
+            TransactionState.COMPLETED -> RecurringFirstPaymentResult.Accepted(transaction, withReference)
+            TransactionState.DECLINED -> RecurringFirstPaymentResult.Declined(transaction)
+            TransactionState.PENDING -> RecurringFirstPaymentResult.Pending(order.orderId, transaction, withReference)
+            TransactionState.FORWARDING -> RecurringFirstPaymentResult.ChallengeRequired(transaction, withReference)
+            TransactionState.ERROR -> RecurringFirstPaymentResult.NotCompleted(transaction)
+        }
+    }
 
     /**
      * The resolver for an authentication step-up on a wallet payment. Built here so the challenge is

@@ -155,7 +155,7 @@ class OrderOptionsTest {
             customData = mapOf("k" to "v"),
             customer = CustomerInfo(email = "a@b.c", country = "FR"),
             shippingAddress = CustomerInfo(email = "a@b.c", country = "FR"),
-        ).toFields().keys
+        ).apply { recurringPayment = true }.toFields().keys
 
         val unguarded = emitted.filter {
             it !in OrderOptions.RESERVED_FIELDS && !it.startsWith("shipto_")
