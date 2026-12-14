@@ -77,6 +77,15 @@ public class WalletCoordinator internal constructor(
     }
 
     /**
+     * The reusable HiPay token for a subscription, created through the same account as [pay]: the
+     * dedicated Apple Pay one when configured. No order is placed.
+     */
+    @Throws(HiPayException::class, CancellationException::class)
+    internal suspend fun reusableToken(paymentData: String, applePayConfig: HiPayApplePayConfig): CardToken =
+        ApplePayTokenizer(effectiveConfig(applePayConfig), engine)
+            .tokenizeReusable(paymentData, applePayConfig.privateKeyPassword)
+
+    /**
      * The resolver for an authentication step-up on a wallet payment. Built here so the challenge is
      * confirmed through the SAME account and HTTP engine that created the order — reading the
      * transaction back on the classic account after ordering on the dedicated Apple Pay one would fail

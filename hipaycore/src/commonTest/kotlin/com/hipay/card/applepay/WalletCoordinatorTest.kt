@@ -114,6 +114,29 @@ class WalletCoordinatorTest {
         assertEquals(TransactionState.COMPLETED, tx.state)
     }
 
+    // The nominal network contract, frozen: one tokenization without multi_use, on the Secure Vault host,
+    // then one order with exactly these fields and no recurring one.
+    @Test
+    fun nominalNetworkContractIsFrozen() = runTest {
+        pay(coordinator())
+
+        assertEquals(listOf("tokenize", "order"), calls)
+        assertEquals(config.environment.secureVaultV2Url + "apple-pay/token.json", tokenizeRequest!!.url.toString())
+        assertEquals(setOf("apple_pay_token", "private_key_pass"), tokenizeRequest!!.form().names())
+        val order = orderRequest!!.form()
+        // The User-Agent field exists only where the platform provides one.
+        assertEquals(
+            setOf(
+                "orderid", "payment_product", "operation", "amount", "currency", "description", "language",
+                "accept_url", "decline_url", "pending_url", "exception_url", "cancel_url", "source",
+                "cardtoken", "eci", "authentication_indicator",
+            ),
+            order.names() - "http_user_agent",
+        )
+        assertEquals("7", order["eci"])
+        assertEquals("0", order["authentication_indicator"])
+    }
+
     // Both tokenize and order route through applePayUsername when present (no legacy asymmetry).
     @OptIn(ExperimentalEncodingApi::class)
     @Test
