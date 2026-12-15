@@ -364,6 +364,8 @@ private fun CardEntryContent(
                         .blurring(controller, Field.EXPIRY),
                     isError = controller.expiryErrorKey != null,
                 )
+                // Each error sits under its own field, inside its column.
+                ErrorSlot(controller.expiryErrorKey, HiPayCardEntryTags.error("expiry"))
             }
 
             // CVC (+ tap-to-toggle "ⓘ" when required)
@@ -395,11 +397,9 @@ private fun CardEntryContent(
                         CvvInfoIcon(Modifier.align(Alignment.CenterEnd)) { showCvvInfo = !showCvvInfo }
                     }
                 }
+                ErrorSlot(controller.cvcErrorKey, HiPayCardEntryTags.error("cvc"))
             }
         }
-        // Expiry/CVC errors are FULL WIDTH below the row (11.2), between the fields and the info.
-        ErrorSlot(controller.expiryErrorKey, HiPayCardEntryTags.error("expiry"))
-        ErrorSlot(controller.cvcErrorKey, HiPayCardEntryTags.error("cvc"))
         // CVV help as full-width inline text (no popup, 11.2), toggled by the "ⓘ".
         if (controller.isCvcRequired && showCvvInfo) CvvInfoText()
         // In-frame save switch + one-line consent — the new-card branch of one-click only.

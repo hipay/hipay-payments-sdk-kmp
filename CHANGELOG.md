@@ -33,6 +33,7 @@ the iOS XCFramework/SPM package.
 ### Fixed
 
 - **The expired card message is shorter**: "Card expired" ("Carte expirée", "Carta scaduta").
+- **The security code error shows under the security code field**, no longer under the expiry date.
 
 ## 1.2.0
 
