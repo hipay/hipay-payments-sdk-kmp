@@ -274,6 +274,38 @@ class ApplePaySubscriptionTest {
         assertEquals(listOf(CardNetwork.CB), prepareSale(cfg = restricted).sheet.supportedNetworks)
     }
 
+    // A JPY Sale carries its ISO amount, with no decimals, to the sheet.
+    @Test
+    fun sale_jpy_orderInTheCurrencyDecimals_reachesTheSheet() = runTest {
+        val prepared = prepareSale(terms = terms(regularBilling = regular("1200")), order = order("1200", "JPY"))
+        assertEquals("1200", prepared.sheet.amount)
+        assertEquals("JPY", prepared.sheet.currencyCode)
+        assertEquals(1200L, prepared.terms.total.minorUnits)
+    }
+
+    @Test
+    fun sale_jpy_orderWithDecimals_refusedOnTheAmount() = runTest {
+        listOf("1200.00", "1200.5").forEach { amount ->
+            assertValidation(
+                "amount: must have exactly 0 decimals for JPY (e.g. \"10\")",
+                assertFailsWith { prepareSale(terms = terms(regularBilling = regular("1200")), order = order(amount, "JPY")) },
+            )
+        }
+        assertEquals(0, availabilityCalls)
+    }
+
+    // A 3-decimal currency is refused on the currency, whatever the amount.
+    @Test
+    fun sale_threeDecimalCurrency_anyAmount_refusedOnTheCurrency() = runTest {
+        listOf("12", "12.3", "12.34", "12.345", "12.3456", "x").forEach { amount ->
+            assertValidation(
+                "Apple Pay recurring: currency with 3 decimals is not supported for a payment placed by the SDK",
+                assertFailsWith { prepareSale(terms = terms(regularBilling = regular("12.345")), order = order(amount, "TND")) },
+            )
+        }
+        assertEquals(0, availabilityCalls)
+    }
+
     // iOS 16 first: nothing else is checked, nothing is called.
     @Test
     fun sale_ios15_requiresIos16_beforeAnyOtherCheck() = runTest {
@@ -293,7 +325,7 @@ class ApplePaySubscriptionTest {
             assertFailsWith { prepareSale(cfg = noName, order = order(amount = "x"), referenceDate = "x") },
         )
         assertValidation(
-            "amount: must be a 2-decimal string (e.g. \"10.00\")",
+            "amount: must have exactly 2 decimals for EUR (e.g. \"10.00\")",
             assertFailsWith { prepareSale(order = order(amount = "9.9"), referenceDate = "x") },
         )
         assertValidation(

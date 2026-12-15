@@ -364,15 +364,17 @@ never that the payment failed — the entry is kept, so retry later.
 > so you can get a first end-to-end **stage** payment working from copy-paste, before wiring your
 > backend. Delete it before release.
 >
-> **The hash algorithm must match your HiPay account** (Stage ▸ Integration ▸ Security ▸ signature
-> algorithm): this helper uses **SHA-1** — if your account is set to SHA-256/512 the request is
-> rejected (HTTP 401), so change `"SHA-1"` accordingly. The signed string must also **exactly** equal
-> the `orderId` / `amount` / `currency` you pass to `pay(...)` (e.g. amount `"10.00"`, not `"10"`).
-> This is the SDK's HS auth (`Authorization: HS base64(username:signature)`) — the signature replaces
-> the password on the wire, so a wrong algorithm fails authentication.
+> **The signature is always SHA-1**, whatever hashing algorithm your account is set to, and it signs
+> the amount formatted like `number_format(amount, 2)` (`"1200"` → `"1,200.00"`): see
+> [Order signature](../order-signature.md). `orderId` and `currency` must equal what you pass to
+> `pay(...)`. This is the SDK's HS auth (`Authorization: HS base64(username:signature)`): a wrong
+> signature fails authentication (HTTP 401).
 
 ```kotlin
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.security.MessageDigest
+import java.util.Locale
 
 // ⚠️ STAGE / TEST ONLY — replace with a backend call for production.
 object StageSignature {
@@ -382,8 +384,12 @@ object StageSignature {
     // HiPay HS scheme: SHA-1(orderId + amount + currency + passphrase), lowercase hex.
     fun compute(orderId: String, amount: String, currency: String): String =
         MessageDigest.getInstance("SHA-1")
-            .digest((orderId + amount + currency + PASSPHRASE).toByteArray(Charsets.UTF_8))
+            .digest((orderId + signedAmount(amount) + currency + PASSPHRASE).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+
+    // The gateway signs the amount like number_format(amount, 2): "1200" → "1,200.00".
+    private fun signedAmount(amount: String): String =
+        "%,.2f".format(Locale.US, BigDecimal(amount).setScale(2, RoundingMode.HALF_UP))
 }
 ```
 

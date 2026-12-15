@@ -40,7 +40,7 @@ internal suspend fun prepareSubscriptionSheet(
     val (currency, _) = requireSheetCodes(order.currency, order.countryCode)
     // Before the amount format, so a 3-decimal amount in such a currency is refused on the currency.
     requireSaleCurrency(minorUnitExponent(currency))
-    requireAmountFormat(order.amount)
+    requireAmountFormat(order.amount, currency)
     val resolved = resolveRecurringTerms(terms, currency, referenceDate)
     requireImmediateSale(resolved, order.amount)
     val networks = applePayConfig.selectableNetworks(routableNetworks(order.currency))
@@ -51,7 +51,7 @@ internal suspend fun prepareSubscriptionSheet(
 /**
  * The checks before a token-only subscription sheet, in order: iOS 16, the config, the codes, the
  * terms, then the networks. The sheet's amount is the total due today, in the currency's own decimals:
- * there is no order, so the 2-decimal order format does not apply.
+ * there is no order, so the order amount format does not apply.
  */
 @Throws(HiPayException::class, CancellationException::class)
 internal suspend fun prepareTokenOnlySheet(

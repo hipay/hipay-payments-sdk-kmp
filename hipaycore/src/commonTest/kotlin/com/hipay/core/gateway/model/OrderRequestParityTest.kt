@@ -142,16 +142,49 @@ class OrderRequestParityTest {
     }
 
     @Test
-    fun amountMustBeTwoDecimalString() {
+    fun amountMustHaveTheCurrencyDecimals() {
         // Validation fires at toFields() time (NOT the constructor: a throwing
         // K/N constructor would crash the Swift host instead of surfacing a
         // catchable error). Constructing with a bad amount must NOT throw.
         val bad = cardOrder().copyWithAmount("1.0") // no throw here
         val ex = assertFailsWith<HiPayException> { bad.toFields() }
         assertEquals(HiPayErrorCode.VALIDATION, ex.code)
-        assertFailsWith<HiPayException> { cardOrder().copyWithAmount("1").toFields() }
-        assertFailsWith<HiPayException> { cardOrder().copyWithAmount("1,00").toFields() }
-        assertFailsWith<HiPayException> { cardOrder().copyWithAmount("10.00abc").toFields() }
+        assertEquals("amount: must have exactly 2 decimals for EUR (e.g. \"10.00\")", ex.message)
+    }
+
+    // The amount is sent exactly as typed, in the ISO 4217 decimals of the order currency.
+    @Test
+    fun amountInTheCurrencyDecimals_isSentAsTyped() {
+        listOf("9.00" to "EUR", "9.99" to "EUR", "1200" to "JPY", "12.345" to "TND", "12.000" to "TND")
+            .forEach { (amount, currency) ->
+                assertEquals(amount, cardOrder().copyWithAmount(amount, currency).toFields()["amount"], "$amount $currency")
+            }
+    }
+
+    @Test
+    fun amountNotInTheCurrencyDecimals_isRefusedNamingAmount_withoutTheValue() {
+        listOf(
+            "9" to "EUR", "9.5" to "EUR", "9.999" to "EUR",
+            "1200.00" to "JPY", "1200.5" to "JPY",
+            "12.3" to "TND", "12.3456" to "TND",
+            "9,99" to "EUR", "1e2" to "EUR", "-1.00" to "EUR",
+        ).forEach { (amount, currency) ->
+            val e = assertFailsWith<HiPayException>("accepted $amount $currency") {
+                cardOrder().copyWithAmount(amount, currency).toFields()
+            }
+            assertEquals(HiPayErrorCode.VALIDATION, e.code)
+            assertTrue(e.message!!.startsWith("amount: "), e.message)
+            assertFalse(e.message!!.contains(amount), "the error echoes the amount")
+        }
+    }
+
+    @Test
+    fun amountRefusal_namesTheExpectedDecimalsAndCurrency() {
+        fun message(amount: String, currency: String) =
+            assertFailsWith<HiPayException> { cardOrder().copyWithAmount(amount, currency).toFields() }.message
+        assertEquals("amount: must have exactly 0 decimals for JPY (e.g. \"10\")", message("1200.00", "JPY"))
+        assertEquals("amount: must have exactly 3 decimals for TND (e.g. \"10.000\")", message("12.3", "TND"))
+        assertEquals("amount: must have exactly 2 decimals for EUR (e.g. \"10.00\")", message("9", "EUR"))
     }
 
     @Test
@@ -250,8 +283,8 @@ class OrderRequestParityTest {
 }
 
 // Test helper: rebuild with a different amount to exercise validation.
-private fun OrderRequest.copyWithAmount(amount: String) = OrderRequest(
-    orderId = "TEST-ORDER-1", paymentProduct = "visa", amount = amount,
+private fun OrderRequest.copyWithAmount(amount: String, currency: String = "EUR") = OrderRequest(
+    orderId = "TEST-ORDER-1", paymentProduct = "visa", amount = amount, currency = currency,
     description = "Test order",
     acceptUrl = "a://x", declineUrl = "a://x", pendingUrl = "a://x",
     exceptionUrl = "a://x", cancelUrl = "a://x",

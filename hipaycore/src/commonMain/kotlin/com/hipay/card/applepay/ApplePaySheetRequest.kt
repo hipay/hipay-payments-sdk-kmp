@@ -48,8 +48,8 @@ public fun applePaySheetRequest(
     countryCode: String,
 ): ApplePaySheetRequest {
     config.ensureValid()
-    requireAmountFormat(amount)
     val (currency, country) = requireSheetCodes(currencyCode, countryCode)
+    requireAmountFormat(amount, currency)
     requireSelectableNetworks(resolvedNetworks)
     return ApplePaySheetRequest(
         merchantIdentifier = config.merchantIdentifier,
