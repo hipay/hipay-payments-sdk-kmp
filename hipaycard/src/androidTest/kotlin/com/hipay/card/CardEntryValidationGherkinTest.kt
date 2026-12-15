@@ -81,7 +81,7 @@ class CardEntryValidationGherkinTest {
         // Completing 12/20 (past) auto-advances the focus to the CVC — that IS the blur.
         robot.type(HiPayCardEntryTags.EXPIRY, "0")
         robot.assertTagExists(HiPayCardEntryTags.error("expiry"))
-        robot.assertTextShown("This card has expired")
+        robot.assertTextShown("Card expired")
     }
 
     // Scénario : Année de la date d'expiration max 15 ans dans le futur

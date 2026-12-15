@@ -17,7 +17,7 @@
     <string name="ERROR_INVALID_NUMBER">Numéro de carte invalide</string>
     <string name="ERROR_INCOMPLETE_NUMBER">Numéro de carte incomplet</string>
     <string name="ERROR_INVALID_EXPIRY">Date d\'expiration invalide</string>
-    <string name="ERROR_EXPIRED">Cette carte a expiré</string>
+    <string name="ERROR_EXPIRED">Carte expirée</string>
     <string name="ERROR_INVALID_CVV">CVV invalide</string>
     <string name="ERROR_INCOMPLETE_CVV">CVV incomplet</string>
     <string name="ERROR_HOLDER_TOO_LONG">Nom du titulaire trop long</string>
