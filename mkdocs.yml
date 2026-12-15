@@ -54,6 +54,7 @@ nav:
       - iOS: integration/ios.md
       - Kotlin / Compose Multiplatform: integration/cmp.md
   - Apple Pay: integration/apple-pay.md
+  - Authorization and capture: authorization-and-capture.md
   - Order signature: order-signature.md
   - Accessibility: accessibility.md
   - Privacy: privacy.md

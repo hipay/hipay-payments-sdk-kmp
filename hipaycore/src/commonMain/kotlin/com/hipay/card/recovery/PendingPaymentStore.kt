@@ -2,6 +2,8 @@
 package com.hipay.card.recovery
 
 import com.hipay.card.store.RawSecureStore
+import com.hipay.card.store.StrictRawSecureStore
+import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.gateway.model.TransactionState
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -33,6 +35,9 @@ internal class StoredPendingPayment(
     val state: String,
     val createdAt: Long,
     val resolvedAt: Long? = null,
+    // Defaulted so an envelope written before these fields existed still decodes.
+    val status: String? = null,
+    val authorization: Boolean = false,
 )
 
 @Serializable
@@ -93,6 +98,12 @@ public class PendingPaymentStore(
         persist(PendingPaymentsEnvelope(payments = kept))
     }
 
+    /** Whether an entry is kept for [orderId], open or not. */
+    @HiPayInternalApi
+    public fun contains(orderId: String): Boolean = withPendingPaymentLock {
+        load().payments.any { it.orderId == orderId }
+    }
+
     /** The stored reference for [orderId], or null when the order was never answered. */
     internal fun referenceFor(orderId: String): String? = withPendingPaymentLock {
         load().payments.firstOrNull { it.orderId == orderId }?.reference
@@ -109,48 +120,92 @@ public class PendingPaymentStore(
      * Past [MAX_PENDING_PAYMENTS] the oldest entry goes: a payment the host never came back for is
      * worth less than the one being made now.
      */
-    public fun record(orderId: String, amount: String, currency: String): Boolean = withPendingPaymentLock {
-        val env = load()
-        val entry = StoredPendingPayment(
-            orderId = orderId,
-            amount = amount,
-            currency = currency,
-            state = TransactionState.PENDING.name,
-            createdAt = now(),
-        )
-        val kept = (env.payments.filterNot { it.orderId == orderId } + entry)
-            .sortedByDescending { it.createdAt }
-            .take(MAX_PENDING_PAYMENTS)
-        persist(PendingPaymentsEnvelope(payments = kept))
-    }
+    @OptIn(HiPayInternalApi::class)
+    public fun record(orderId: String, amount: String, currency: String): Boolean =
+        record(orderId, amount, currency, authorization = false)
+
+    /**
+     * The same, for an order whose [authorization] the host captures itself: such an entry stays open
+     * after the gateway answers it, until the capture or the cancellation is seen — see [complete].
+     * An authorization keeps the entry already kept for its [orderId]: the gateway refuses the reused
+     * id, and the earlier order is the one to follow.
+     */
+    @HiPayInternalApi
+    public fun record(orderId: String, amount: String, currency: String, authorization: Boolean): Boolean =
+        withPendingPaymentLock {
+            val env = load()
+            if (authorization && env.payments.any { it.orderId == orderId }) return@withPendingPaymentLock true
+            val entry = StoredPendingPayment(
+                orderId = orderId,
+                amount = amount,
+                currency = currency,
+                state = TransactionState.PENDING.name,
+                createdAt = now(),
+                authorization = authorization,
+            )
+            val kept = (env.payments.filterNot { it.orderId == orderId } + entry)
+                .sortedByDescending { it.createdAt }
+                .take(MAX_PENDING_PAYMENTS)
+            persist(PendingPaymentsEnvelope(payments = kept))
+        }
 
     /**
      * Completes the entry once the order has been answered: the reference arrives here and nowhere
      * else. Silently does nothing for an unknown [orderId] — a payment the store never saw is not an
      * error, only one it cannot help with.
      */
-    public fun complete(orderId: String, reference: String?, state: TransactionState): Boolean = withPendingPaymentLock {
-        val env = load()
-        val existing = env.payments.firstOrNull { it.orderId == orderId }
-            ?: return@withPendingPaymentLock false
-        val updated = StoredPendingPayment(
-            orderId = existing.orderId,
-            reference = reference ?: existing.reference,
-            amount = existing.amount,
-            currency = existing.currency,
-            state = state.name,
-            createdAt = existing.createdAt,
-            resolvedAt = if (state.isTerminal()) now() else null,
-        )
-        persist(
-            PendingPaymentsEnvelope(payments = env.payments.filterNot { it.orderId == orderId } + updated),
-        )
-    }
+    @OptIn(HiPayInternalApi::class)
+    public fun complete(orderId: String, reference: String?, state: TransactionState): Boolean =
+        complete(orderId, reference, state, status = null)
+
+    /**
+     * The same, with the gateway [status] the answer carried. Whether the entry is resolved is decided
+     * here and nowhere else, by [isResolvedBy], on every path that writes an outcome.
+     */
+    @HiPayInternalApi
+    public fun complete(orderId: String, reference: String?, state: TransactionState, status: String?): Boolean =
+        withPendingPaymentLock {
+            val env = load()
+            val existing = env.payments.firstOrNull { it.orderId == orderId }
+                ?: return@withPendingPaymentLock false
+            // An answer without a status never erases the one already known.
+            val knownStatus = status ?: existing.status
+            val resolves = existing.isResolvedBy(state, knownStatus)
+            // Monotonic: a stale open answer arriving after a terminal one only brings its reference.
+            val stale = existing.resolvedAt != null && !resolves
+            val updated = StoredPendingPayment(
+                orderId = existing.orderId,
+                reference = reference ?: existing.reference,
+                amount = existing.amount,
+                currency = existing.currency,
+                state = if (stale) existing.state else state.name,
+                createdAt = existing.createdAt,
+                resolvedAt = if (stale) existing.resolvedAt else if (resolves) now() else null,
+                status = if (stale) existing.status else knownStatus,
+                authorization = existing.authorization,
+            )
+            persist(
+                PendingPaymentsEnvelope(payments = env.payments.filterNot { it.orderId == orderId } + updated),
+            )
+        }
 
     // --- persistence ---
 
-    private fun load(): PendingPaymentsEnvelope {
-        val blob = runCatching { raw.read() }.getOrNull() ?: return PendingPaymentsEnvelope()
+    /**
+     * As [unresolvedPayments], but storage that cannot be read throws instead of reading as empty, so
+     * "no such entry" is never inferred from a failure. A corrupt blob still reads as empty.
+     */
+    internal fun unresolvedPaymentsOrThrow(): List<HiPayPendingPayment> = withPendingPaymentLock {
+        load(strict = true).payments.sortedByDescending { it.createdAt }.map { it.toPublic() }
+    }
+
+    @OptIn(HiPayInternalApi::class)
+    private fun load(strict: Boolean = false): PendingPaymentsEnvelope {
+        val blob = when {
+            !strict -> runCatching { raw.read() }.getOrNull()
+            raw is StrictRawSecureStore -> raw.readOrThrow()
+            else -> raw.read()
+        } ?: return PendingPaymentsEnvelope()
         val env = runCatching { storeJson.decodeFromString(PendingPaymentsEnvelope.serializer(), blob) }
             .getOrNull() ?: return PendingPaymentsEnvelope()
         if (env.version != PENDING_PAYMENTS_VERSION) return PendingPaymentsEnvelope()
@@ -174,6 +229,22 @@ public class PendingPaymentStore(
     }
 }
 
+/**
+ * The one terminal rule. A sale is resolved by any terminal state. An authorization stays open by
+ * allow-list — still pending, or authorized and not yet captured (116), under review (112), awaiting
+ * authentication (142) or with a capture requested and not yet confirmed (117) — because the host's
+ * backend, not this device, finishes it. A completed authorization with no known status stays open
+ * too: nothing proves it was captured.
+ */
+private fun StoredPendingPayment.isResolvedBy(state: TransactionState, status: String?): Boolean {
+    if (!authorization) return state.isTerminal()
+    val open = state == TransactionState.PENDING || state == TransactionState.FORWARDING ||
+        (state == TransactionState.COMPLETED && (status == null || status in OPEN_AUTHORIZATION_STATUSES))
+    return !open
+}
+
+private val OPEN_AUTHORIZATION_STATUSES = setOf("116", "112", "142", "117")
+
 private fun StoredPendingPayment.toPublic() = HiPayPendingPayment(
     orderId = orderId,
     lastState = TransactionState.fromWire(state),
@@ -181,4 +252,7 @@ private fun StoredPendingPayment.toPublic() = HiPayPendingPayment(
     currency = currency,
     createdAt = createdAt,
     referenceKnown = reference != null,
+    status = status,
+    isOpen = resolvedAt == null,
+    isAuthorization = authorization,
 )

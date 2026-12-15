@@ -134,6 +134,14 @@ val checkCardNoLogging = tasks.register<Exec>("checkCardNoLogging") {
 }
 tasks.named("check") { dependsOn(checkCardNoLogging) }
 
+// Self-test of that gate: it passes on the sources and fails on a log injected into each scanned area.
+val testCheckCardNoLogging = tasks.register<Exec>("testCheckCardNoLogging") {
+    group = "verification"
+    description = "Asserts the anti-logging gate fails on an injected log line"
+    commandLine("bash", rootDir.resolve("scripts/test-check-no-logging.sh").absolutePath)
+}
+tasks.named("check") { dependsOn(testCheckCardNoLogging) }
+
 // i18n key-parity gate (story 5.2): every CardEntryStringKey constant must have
 // a value in each locale catalog (iOS FR/EN/IT; Android added in 7.3).
 val checkI18nParity = tasks.register<Exec>("checkI18nParity") {
@@ -162,6 +170,15 @@ val checkCmpSurface = tasks.register<Exec>("checkCmpSurface") {
     commandLine("bash", rootDir.resolve("scripts/check-cmp-surface.sh").absolutePath)
 }
 tasks.named("check") { dependsOn(checkCmpSurface) }
+
+// Authorization-polling gate: each CMP card composable must follow its controller's authorizations
+// while on screen. No test harness can observe that line, so it is checked statically.
+val checkAuthorizationPolling = tasks.register<Exec>("checkAuthorizationPolling") {
+    group = "verification"
+    description = "Asserts every CMP card view polls its authorizations"
+    commandLine("bash", rootDir.resolve("scripts/check-authorization-polling.sh").absolutePath)
+}
+tasks.named("check") { dependsOn(checkAuthorizationPolling) }
 
 mavenPublishing {
     publishToMavenCentral()

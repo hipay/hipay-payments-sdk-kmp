@@ -2,6 +2,8 @@ package com.hipay.card.cmp
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.hipay.card.authorization.HiPayAuthorization
+import com.hipay.card.recovery.HiPayPendingPayment
 import com.hipay.card.store.DEFAULT_SAVED_CARDS_DISPLAY_COUNT
 import com.hipay.card.store.SavedCard
 import com.hipay.card.style.HiPayCardEntryStyle
@@ -12,6 +14,7 @@ import com.hipay.core.gateway.model.CustomerInfo
 import com.hipay.card.PaymentPhase
 import com.hipay.core.gateway.model.OrderOptions
 import com.hipay.core.gateway.model.Transaction
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * CMP card-entry controller (Epic 10) — the shared, Compose-Multiplatform contract a
@@ -140,6 +143,55 @@ expect class HiPayCardController(
         threeDS: HiPayThreeDSMode = HiPayThreeDSMode.IN_APP_SESSION,
         options: OrderOptions? = null,
     ): Transaction
+
+    /**
+     * Places an `Authorization` order instead of a sale, for a backend that captures or cancels it
+     * itself. Same routing, 3DS and card handling as [pay], one-click included (the token is then the
+     * stored multi-use one; with [saveCard], the saved card's new reusable one; else single-use).
+     * Returns the token, in memory only, the `transactionReference` (null when
+     * the response was lost: reconcile by [orderId]) and the final [Transaction]. The order is then
+     * followed in [authorizations] while [HiPayCardEntry] is on screen. Throws a `HiPayException` with
+     * `HiPayErrorCode.VALIDATION`, and places no order, while another payment is in flight.
+     */
+    suspend fun authorize(
+        orderId: String,
+        amount: String,
+        currency: String = "EUR",
+        description: String,
+        language: String = "en_GB",
+        redirectScheme: String,
+        authenticationIndicator: Int = 0,
+        signature: String? = null,
+        customer: CustomerInfo? = null,
+        shipping: CustomerInfo? = null,
+        threeDS: HiPayThreeDSMode = HiPayThreeDSMode.IN_APP_SESSION,
+        saveCard: Boolean = false,
+        options: OrderOptions? = null,
+    ): HiPayAuthorization
+
+    /**
+     * The authorizations this controller placed, newest first. Polled while [HiPayCardEntry] is on
+     * screen, for ten minutes at most, until captured, cancelled or acknowledged; a `401` stops it.
+     */
+    val authorizations: StateFlow<List<HiPayPendingPayment>>
+
+    /** Follows [authorizations] until cancelled; [HiPayCardEntry] calls it while on screen. Single-flight. */
+    suspend fun pollAuthorizations()
+
+    /**
+     * Tells the SDK you have recorded the outcome of [orderId]: its entry leaves the recovery store and
+     * [authorizations] at once. Returns `true` if an entry was removed, `false` if there was none.
+     * After a process restart, use `HiPayPaymentRecovery` instead.
+     */
+    suspend fun acknowledgeAuthorization(orderId: String): Boolean
+
+    /**
+     * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
+     * [authorizations] at once. A closed entry never reopens, but its final status may change (e.g.
+     * `119` to `118`). Null for an order this controller did not authorize. Throws when the read fails
+     * or is refused (`401`), and a `VALIDATION` [HiPayException] for an order sent but never recorded.
+     */
+    suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment?
 
     /**
      * Result of the most recent `pay(saveCard = true)` save attempt (observable), for the host to

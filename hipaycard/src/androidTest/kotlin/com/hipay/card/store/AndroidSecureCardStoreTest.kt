@@ -1,3 +1,5 @@
+@file:OptIn(com.hipay.core.monitoring.HiPayInternalApi::class)
+
 package com.hipay.card.store
 
 import androidx.datastore.preferences.core.edit
@@ -162,5 +164,16 @@ class AndroidSecureCardStoreTest {
                 createSecureCardStore(context, config)
             }
         }
+    }
+
+    // The strict read answers like read() whenever the storage answers: only a failure to read differs.
+    @Test
+    fun strict_read_matches_read_when_the_storage_answers() {
+        assertNull(store.readOrThrow())
+        store.write("blob")
+        assertEquals("blob", store.readOrThrow())
+        seedRaw("no-separator")
+        assertNull(store.readOrThrow())
+        assertNull("a dead entry is still purged", rawStored())
     }
 }

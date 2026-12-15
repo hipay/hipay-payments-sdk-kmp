@@ -352,6 +352,14 @@ never that the payment failed — the entry is kept, so retry later.
 > webhook. This API exists so your app can re-open the right screen and never conclude "failed" from
 > an interruption.
 
+## Authorization and capture
+
+For a backend that captures orders itself: `controller.authorize(...)`, `authorizations`, `pollAuthorizations()`,
+`refreshAuthorization(orderId:)`, `acknowledgeAuthorization(orderId:)` and
+`HiPayApplePayPayment.authorize(...)` place and follow an
+`Authorization` order your backend captures or cancels. See
+[Authorization and capture](../authorization-and-capture.md).
+
 ## First stage test — local signature (⚠️ STAGE / TEST ONLY)
 
 > **The HS signature MUST be computed on your backend in production.** Never ship the stage
@@ -415,6 +423,21 @@ import HiPayCore
 ```
 
 A complete, runnable example is the demo at `src/HiPay-SDK-ios-Demo` (`PaymentScreen.swift`).
+
+### Authorization without the card component (headless / advanced)
+
+`HiPayPayment.requestCardOrder(...)` places an `Authorization` with `operation: .authorization`
+(default `.sale`); your backend captures or cancels it, see
+[Authorization and capture](../authorization-and-capture.md). Nothing follows it: a lost response or
+a gateway `5xx` throws, and your backend reconciles by `orderId`. 3DS is handled as above.
+
+```swift
+let tx = try await HiPayPayment(configuration: config).requestCardOrder(
+    orderId: orderId, amount: "10.00", description: "Order \(orderId)",
+    cardToken: token.token, redirectScheme: "myapp", signature: signatureFromYourBackend,
+    operation: .authorization
+)
+```
 
 ## Crash reports and symbols
 

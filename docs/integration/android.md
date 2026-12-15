@@ -357,6 +357,13 @@ never that the payment failed — the entry is kept, so retry later.
 > webhook. This API exists so your app can re-open the right screen and never conclude "failed" from
 > an interruption.
 
+## Authorization and capture
+
+For a backend that captures orders itself: `controller.authorize(...)`, `authorizations`, `pollAuthorizations()`,
+`refreshAuthorization(orderId)` and `acknowledgeAuthorization(orderId)` place and follow an
+`Authorization` order your backend captures or cancels. See
+[Authorization and capture](../authorization-and-capture.md).
+
 ## First stage test — local signature (⚠️ STAGE / TEST ONLY)
 
 > **The HS signature MUST be computed on your backend in production.** Never ship the stage

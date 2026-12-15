@@ -9,7 +9,9 @@
 #   - hipaycore/src/*/kotlin/com/hipay/core/threeds/**  (shared 3DS: forward URLs / references)
 #   - hipaycard/src/*/kotlin/com/hipay/card/**          (Android Compose card module, story 7.1)
 #   - hipaycard-cmp/src/*/kotlin/com/hipay/card/**      (Compose-MP card module, story 10.1)
-#   - swift/Sources/HiPayCard/**
+#   - hipay-applepay-cmp/src/*/kotlin/com/hipay/card/** (Compose-MP Apple Pay module)
+#   - HiPay_Payments_SDK_iOS/Sources/{HiPayCard,HiPayApplePay,HiPayCore}/** (Swift facade: card and
+#     wallet tokens, signatures, the authorization results)
 #   - install(Logging anywhere in core/http (the vault path goes through it)
 
 set -euo pipefail
@@ -37,10 +39,13 @@ scan() {
 for src_set in "$ROOT"/hipaycore/src/*/kotlin/com/hipay/card \
                "$ROOT"/hipaycore/src/*/kotlin/com/hipay/core/threeds \
                "$ROOT"/hipaycard/src/*/kotlin/com/hipay/card \
-               "$ROOT"/hipaycard-cmp/src/*/kotlin/com/hipay/card; do
+               "$ROOT"/hipaycard-cmp/src/*/kotlin/com/hipay/card \
+               "$ROOT"/hipay-applepay-cmp/src/*/kotlin/com/hipay/card; do
   scan "$src_set"
 done
-scan "$ROOT/HiPay_Payments_SDK_iOS/Sources/HiPayCard"
+for swift_target in HiPayCard HiPayApplePay HiPayCore; do
+  scan "$ROOT/HiPay_Payments_SDK_iOS/Sources/$swift_target"
+done
 
 # Ktor Logging plugin must never be installed on the shared HTTP path
 plugin_hits=$(grep -rnE 'install\(Logging' "$ROOT/hipaycore/src" 2>/dev/null || true)
