@@ -19,13 +19,13 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.hipay.payments:card:1.2.0")
+    implementation("com.hipay.payments:card:1.3.0")
 }
 ```
 
 This single line is enough. The POM pulls the headless core, Ktor, Compose UI/Foundation/Material 3,
 `androidx.browser` (3DS Custom Tabs) and DataStore transitively. Add
-`com.hipay.payments:core:1.2.0` on its own only if you want the headless core without the UI.
+`com.hipay.payments:core:1.3.0` on its own only if you want the headless core without the UI.
 
 ## Accepted card networks
 
@@ -132,7 +132,8 @@ one class that must be kept, `HiPayInitProvider`, is kept from the merged manife
 - **Accessibility**: see [Accessibility](accessibility.md).
 - **Privacy**: card data and payment journey reports leave the device and must be declared when you
   publish. See [Privacy and store declarations](privacy.md).
-- **PCI**: the raw PAN and the vault token never leave the controller; never log card data.
+- **PCI**: the raw PAN never leaves the controller. `pay()` keeps the card token inside; `authorize()`
+  returns it in memory for your backend: never persist or log it, nor any card data.
 - **Merged manifest**: the card module declares one `ContentProvider`,
   `com.hipay.card.HiPayInitProvider` (authority `${applicationId}.hipaycardinit`, not exported). It
   captures the application context the secure stores need and does nothing else: no work, no I/O,

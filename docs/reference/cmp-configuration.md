@@ -1,6 +1,6 @@
 # Compose Multiplatform configuration
 
-Add the **shared Compose Multiplatform card UI** to your KMP app: one `@Composable HiPayCardEntry` from `commonMain` renders the HiPay card-entry component on **Android and iOS**. The card token stays inside the controller (PCI). Your app owns the Pay button and calls `pay(...)`, which presents the 3DS challenge and returns the final transaction.
+Add the **shared Compose Multiplatform card UI** to your KMP app: one `@Composable HiPayCardEntry` from `commonMain` renders the HiPay card-entry component on **Android and iOS**. The raw PAN never leaves the controller; `pay()` keeps the card token inside, `authorize()` returns it in memory for your backend (PCI). Your app owns the Pay button and calls `pay(...)`, which presents the 3DS challenge and returns the final transaction.
 
 !!! tip "Building your own UI"
     To build your own UI or drive payments from shared logic, use the headless core. See
@@ -9,6 +9,7 @@ Add the **shared Compose Multiplatform card UI** to your KMP app: one `@Composab
 ## Requirements
 
 - Kotlin **2.2.20**, AGP **8.13.0**, Gradle **8.14.3**; targets `androidTarget`, `iosArm64`, `iosSimulatorArm64`.
+- iOS 15.0 or later (Apple Pay subscriptions: iOS 16).
 - The Compose Multiplatform plugin and runtime your app already uses for shared UI.
 - One artifact, resolved per target through Gradle Module Metadata:
   **`com.hipay.payments:card-cmp`**, the Compose Multiplatform card-entry UI
@@ -30,7 +31,7 @@ kotlin {
     androidTarget(); iosArm64(); iosSimulatorArm64()
     sourceSets {
         commonMain.dependencies {
-            implementation("com.hipay.payments:card-cmp:1.2.0")   // card UI (+ core, transitively)
+            implementation("com.hipay.payments:card-cmp:1.3.0")   // card UI (+ core, transitively)
             // Needed to LAUNCH the suspend API (coroutines are `implementation` in the SDK).
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
         }
@@ -153,5 +154,5 @@ nothing on its own.
 - **PCI**: the raw PAN never leaves the controller; never log card data.
 - **Signature**: `controller.pay(…, signature)` takes an HS signature computed by your backend; the
   SDK never computes it. For a first stage test, see [Testing on stage](stage-testing.md).
-- **Version**: `1.2.0`. Use the same version number as the iOS SPM tag and the Android artifacts
+- **Version**: `1.3.0`. Use the same version number as the iOS SPM tag and the Android artifacts
   (single-version policy across platforms).

@@ -11,6 +11,8 @@ The integration itself is in the [SDK Reference](../reference/getting-started.md
 - 3DS authentication presented by the SDK, with the final transaction returned to your app.
 - One-click payments with cards saved on a previous purchase.
 - Apple Pay on iOS.
+- Authorization, then capture or cancellation by your backend: [Authorization and capture](../reference/authorization-and-capture.md).
+- Apple Pay subscriptions (iOS 16): [Apple Pay subscriptions](../reference/apple-pay-subscriptions.md).
 - Recovery of a payment interrupted by the app going to the background, a crash or a kill.
 - French, English and Italian, following the device language, and a style contract shared by the
   three platforms.

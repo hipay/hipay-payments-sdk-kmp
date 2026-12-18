@@ -14,10 +14,13 @@ Each platform has three pages:
 
 - **Configuration**: requirements, installation, accepted networks, style and language.
 - **Integration**: the card component, the payment, one-click, 3DS and interrupted payments.
-- **Advanced integration**: your own payment form on the headless core, transaction lookup and
-  manual 3DS confirmation.
+- **Advanced integration**: transaction lookup and manual 3DS confirmation; on Android and Compose
+  Multiplatform, your own payment form on the headless core.
 
-Apple Pay is on its own page: [Apple Pay](apple-pay.md).
+Apple Pay is on its own page: [Apple Pay](apple-pay.md). Then, as needed:
+[Authorization and capture](authorization-and-capture.md), [Order signature](order-signature.md),
+[Apple Pay subscriptions](apple-pay-subscriptions.md). Moving from an earlier version:
+[Upgrading to 1.3.0](../upgrading.md#to-130).
 
 ## Versions
 

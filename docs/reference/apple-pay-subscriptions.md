@@ -50,7 +50,7 @@ An input the plan does not expect is refused, not ignored. Each failed check thr
 
 ## Enrol and pay
 
-The SDK presents the sheet, gets a reusable token and places the first payment for `order`. `order.amount` must equal the total due today, the regular amount. A currency with 3 decimals is refused in this mode: use [enrolment without payment](#enrol-without-payment).
+The SDK presents the sheet, gets a reusable token and places the first payment for `order`. `order.amount` must equal the total due today, the regular amount, in the order format: exactly the currency's decimals, so a regular amount of `"10"` is paid with an `order.amount` of `"10.00"` in EUR. A currency with 3 decimals is refused in this mode: use [enrolment without payment](#enrol-without-payment).
 
 === "Swift"
 

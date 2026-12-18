@@ -52,10 +52,13 @@ The outcome is always confirmed with the server; never trust the redirect parame
 a gateway `5xx` throws, and your backend reconciles by `orderId`. Handle 3DS as in
 [Manual 3DS confirmation](#manual-3ds-confirmation).
 
+`cardToken` is a reusable token you already hold, such as the one `authorize(saveCard: true)` returned.
+Pass its brand in `paymentProduct`, as your backend received it (`payment_product`), and `oneClick: true`.
+
 ```swift
 let tx = try await HiPayPayment(configuration: config).requestCardOrder(
     orderId: orderId, amount: "10.00", description: "Order \(orderId)",
-    cardToken: token.token, redirectScheme: "myapp", signature: signatureFromYourBackend,
-    operation: .authorization
+    cardToken: savedToken, paymentProduct: savedBrand, redirectScheme: "myapp",
+    signature: signatureFromYourBackend, oneClick: true, operation: .authorization
 )
 ```

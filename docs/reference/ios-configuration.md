@@ -1,12 +1,13 @@
 # iOS configuration
 
-The iOS SDK provides a SwiftUI card-entry component and a headless payment API, built on a binary KMP `XCFramework` and exposed by a 100% Swift facade split into two SPM products: `HiPayCore` (headless) and `HiPayCard` (UI). `pay()` presents the 3DS challenge itself and returns the final, server-confirmed transaction.
+The iOS SDK provides a SwiftUI card-entry component and a headless payment API, built on a binary KMP `XCFramework` and exposed by a 100% Swift facade split into three SPM products: `HiPayCore` (headless), `HiPayCard` (UI) and `HiPayApplePay` (Apple Pay, opt-in). `pay()` presents the 3DS challenge itself and returns the final, server-confirmed transaction.
 
 ## Requirements
 
 - Xcode, Swift 5.9+/6
 - Targets: `iosArm64` (device) + `iosSimulatorArm64` (Apple silicon simulator)
-- Two SPM products: `HiPayCore` (headless) and `HiPayCard` (UI), both resolved from the package below
+- iOS 15.0 or later (Apple Pay subscriptions: iOS 16)
+- Three SPM products: `HiPayCore` (headless), `HiPayCard` (UI) and `HiPayApplePay` (Apple Pay, opt-in), all resolved from the package below
 
 !!! note "Why `HiPayCard` is not in the `.xcframework`"
     The `.xcframework` contains **only** the compiled Kotlin core (`HiPayPayments`). `HiPayCore` and
@@ -17,13 +18,13 @@ The iOS SDK provides a SwiftUI card-entry component and a headless payment API, 
 
 Add the SDK with Swift Package Manager. In Xcode, choose **File ▸ Add Package Dependencies…**, enter
 `https://github.com/hipay/hipay-payments-sdk-ios`, choose **Up to Next Major Version** from
-**1.2.0**, then add the **`HiPayCore`** and **`HiPayCard`** products to your target.
+**1.3.0**, then add the **`HiPayCore`** and **`HiPayCard`** products to your target.
 
 From a `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/hipay/hipay-payments-sdk-ios.git", from: "1.2.0")
+    .package(url: "https://github.com/hipay/hipay-payments-sdk-ios.git", from: "1.3.0")
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
@@ -74,7 +75,7 @@ the theme by mutation; the setters validate bounds immediately:
 
 ```swift
 var theme = HiPayCardTheme.hipayDefault
-theme.iconColor = UIColor(red: 0.38, green: 0, blue: 0.93, alpha: 1)
+theme.iconColor = Color(red: 0.38, green: 0, blue: 0.93)
 theme.cornerRadius = 12
 theme.fieldSpacing = 8          // gap between fields; leave it for this platform's own spacing
 HiPayCardEntryView(controller: controller, theme: theme)
@@ -136,6 +137,7 @@ collects nothing on its own.
 - **Accessibility**: see [Accessibility](accessibility.md).
 - **Privacy**: card data and payment journey reports leave the device and must be declared when you
   publish. See [Privacy and store declarations](privacy.md).
-- **PCI**: the raw PAN and the vault token never leave the controller; never log card data.
+- **PCI**: the raw PAN never leaves the controller. `pay()` keeps the card token inside; `authorize()`
+  returns it in memory for your backend: never persist or log it, nor any card data.
 - **Facade only**: integrate through `HiPayCore` and `HiPayCard`. Do not `import HiPayPayments` (the
   raw KMP framework) directly.

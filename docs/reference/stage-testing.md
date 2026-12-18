@@ -25,7 +25,7 @@ import java.util.Locale
 
 // ⚠️ STAGE / TEST ONLY — replace with a backend call for production.
 object StageSignature {
-    // HiPay Stage account ▸ Integration ▸ Security ▸ "Secret passphrase".
+    // HiPay Console (stage), Old interface > Integration > Security Settings > secret passphrase.
     private const val PASSPHRASE = "<your-stage-passphrase>"
 
     // HiPay HS scheme: SHA-1(orderId + amount + currency + passphrase), lowercase hex.
@@ -61,7 +61,7 @@ import Foundation
 
 // ⚠️ STAGE / TEST ONLY — replace with a backend call for production.
 enum StageSignature {
-    // HiPay Stage account ▸ Integration ▸ Security ▸ "Secret passphrase".
+    // HiPay Console (stage), Old interface > Integration > Security Settings > secret passphrase.
     private static let passphrase = "<your-stage-passphrase>"
 
     // HiPay HS scheme: SHA-1(orderId + amount + currency + passphrase), lowercase hex.
@@ -106,7 +106,7 @@ internal expect fun sha1Hex(input: String): String
 
 // ⚠️ STAGE / TEST ONLY
 object StageSignature {
-    private const val PASSPHRASE = "<your-stage-passphrase>"   // Stage ▸ Integration ▸ Security
+    private const val PASSPHRASE = "<your-stage-passphrase>"   // HiPay Console (stage), Old interface > Integration > Security Settings
     // HiPay HS scheme: SHA-1(orderId + amount + currency + passphrase), lowercase hex.
     fun compute(orderId: String, amount: String, currency: String): String =
         sha1Hex(orderId + signedAmount(amount) + currency + PASSPHRASE)

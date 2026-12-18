@@ -10,7 +10,7 @@ The two forms live in App Store Connect, under **App Privacy**, and in the Play 
 
 **Only if you supply them.** Customer and shipping details — name, street address, city, postcode, country, email, phone — plus your own customer id, the payer's IP address, and any custom data you attach to the order. The SDK collects none of this on its own: it sends exactly what you pass it.
 
-**On Apple Pay, no card data reaches your application at all.** Apple hands over a payload encrypted for HiPay's certificate, which only HiPay can open.
+**On Apple Pay, no card data reaches your application at all.** Apple hands over a payload encrypted for your Apple Pay Payment Processing certificate, installed at HiPay, which only HiPay can open.
 
 **A saved card never leaves the device.** One-click stores a HiPay token, the masked number, the network, the expiry and the holder name in the platform's own secure store — Keychain on iOS, Keystore-backed storage on Android. Only the token is sent, at payment time.
 

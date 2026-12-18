@@ -4,8 +4,8 @@ This page shows how to render the shared card component, run a payment and handl
 
 ## Use the component
 
-Render one `@Composable` from `commonMain`; it runs on Android and iOS. The card token stays inside
-the controller (PCI). Your app owns the Pay button and calls `pay(...)`.
+Render one `@Composable` from `commonMain`; it runs on Android and iOS. The raw PAN never leaves
+the controller; `pay()` keeps the card token inside, `authorize()` returns it in memory for your backend (PCI). Your app owns the Pay button and calls `pay(...)`.
 
 ```kotlin { .expandable }
 // commonMain: shared screen (renders on Android + iOS)
@@ -48,6 +48,10 @@ fun CardScreen() {
 ```
 
 To compute a signature locally for a first test, see [Testing on stage](stage-testing.md).
+
+The order `amount` carries exactly the decimals of its currency (ISO 4217): `"10.00"` in EUR (not
+`"10"`), `"1200"` in JPY, `"12.345"` in TND. Any other form fails with a validation error before the
+order is sent. Your backend signs it as described in [Order signature](order-signature.md).
 
 !!! note "The card fields lock during payment"
     While `pay()` is in flight, the SDK exposes `controller.isProcessing` and `HiPayCardEntry`
@@ -99,7 +103,7 @@ build. The same `withOptions` exists on `ApplePayOrder`: a wallet payment ends i
 `currency`), the card token, the return URLs, and the customer/shipping blocks, which have typed
 parameters. `OrderOptions.RESERVED_FIELDS` is the full list.
 
-PSD2 / 3DS2 data the SDK does not model, such as `merchant_risk_statement`, `previous_auth_info` or `account_info`, can be sent with `custom(...)` under their gateway names. See the [HiPay Order API reference](https://docs.hipay.com/guides/online-payments/accept-payments/order-api) for their content.
+PSD2 / 3DS2 data the SDK does not model, such as `merchant_risk_statement`, `previous_auth_info` or `account_info`, can be sent with `custom(...)` under their gateway names. See the [HiPay Order API reference](https://docs.hipay.com/references/api/online-payments/order) for their content.
 
 !!! warning "`notifyUrl` is not covered by the order signature"
     `notifyUrl` overrides your account configuration and is **not covered by the order signature**,

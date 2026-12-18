@@ -71,7 +71,7 @@ Email the `.p12` file and its password to [support@hipay.com](mailto:support@hip
 Your certificate is installed on a HiPay account:
 
 - **Your main account**, if your certificate is the one configured on it: the app uses your usual credentials and signature passphrase. Apple Pay adds no passphrase.
-- **A dedicated Apple Pay account**, if your main account uses the HiPay certificate for Apple Pay on the web. The dedicated account holds your own certificate, and the app passes its username to the SDK.
+- **A dedicated Apple Pay account**, if your main account uses the HiPay certificate for Apple Pay on the web. The dedicated account holds your own certificate, and the app passes its username to the SDK. It must have the same API password as your main account: the SDK authenticates it with `applePayUsername` and that password.
 
 The HiPay teams then activate Apple Pay on the account in the HiPay Console. No payment goes through before this activation: wait for their confirmation before testing.
 

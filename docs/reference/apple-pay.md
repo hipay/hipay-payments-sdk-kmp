@@ -2,6 +2,28 @@
 
 Accept Apple Pay in your iOS app, natively in Swift or from Compose Multiplatform. This page assumes your Merchant IDs, certificate and HiPay account are ready: see [Apple Pay - App](../guide/apple-pay-app.md).
 
+## Add the SDK
+
+=== "Swift"
+
+    In Xcode, add the **`HiPayCore`** and **`HiPayApplePay`** products of the `hipay-payments-sdk-ios`
+    package (from 1.3.0), then import both:
+
+    ```swift
+    import HiPayCore
+    import HiPayApplePay
+    ```
+
+=== "Compose Multiplatform"
+
+    ```kotlin
+    commonMain.dependencies {
+        implementation("com.hipay.payments:applepay-cmp:1.3.0")
+        // Only to follow Apple Pay authorizations (rememberHiPayPaymentRecovery).
+        implementation("com.hipay.payments:card-cmp:1.3.0")
+    }
+    ```
+
 ## Configure the SDK
 
 === "Swift"
@@ -30,6 +52,8 @@ Accept Apple Pay in your iOS app, natively in Swift or from Compose Multiplatfor
     ```
 
 `privateKeyPassword` is the password you chose when exporting the `.p12`. It is not a HiPay credential and is unrelated to your account passphrase.
+
+`applePayUsername` is set only for a dedicated Apple Pay account. That account must have the same API password as your main account: the SDK authenticates it with this username and that password.
 
 Ship the staging Merchant ID in your staging build and the production one in production: a mismatch only shows at payment time.
 
@@ -137,6 +161,7 @@ The SDK presents the Apple Pay sheet. One call presents it, tokenizes the author
     case .pending:      break  // look the transaction up to settle it
     case .notCompleted: break
     case .cancelled:    break  // the customer closed the sheet, not an error
+    case .unknown:      break  // reconcile on the order id
     }
     ```
 
@@ -160,9 +185,17 @@ The SDK presents the Apple Pay sheet. One call presents it, tokenizes the author
 
     On Android, `runHiPayApplePayPayment` throws `UnsupportedOperationException`: check `hiPayApplePaySupported()` first.
 
+The order `amount` carries exactly the decimals of its currency (ISO 4217): `"10.00"` in EUR (not
+`"10"`), `"1200"` in JPY, `"12.345"` in TND. Any other form fails with a validation error before the
+order is sent.
+
 Sign the order as you sign a card order ([Order signature](order-signature.md)): `signature` is computed by your backend, the SDK never computes one, and your passphrase never reaches the app. If your account requires signed orders, an unsigned Apple Pay order is refused like an unsigned card order.
 
-`cancelled` is the customer's normal way out, not an error. Only invalid input and an unreachable gateway throw. A second call while a payment is in progress fails immediately without presenting a second sheet, so a double tap cannot create two orders.
+`cancelled` is the customer's normal way out, not an error. The call throws in three cases:
+
+- **Invalid input, or a payment already in progress** (`validation`): nothing is presented. A double tap cannot create two orders.
+- **The gateway refused the request** (`api`, `client`): no order was created.
+- **The gateway could not be reached or failed** (`network`, `server`): the order may exist. Reconcile on `orderId` before any new attempt.
 
 !!! warning "The order is never retried"
     The SDK submits the order once. If the outcome cannot be determined, it says so instead of resubmitting, since a retry could authorize the payment twice. Reconcile on the same `orderId`.

@@ -15,7 +15,6 @@ the iOS XCFramework/SPM package.
   SDK places the first payment, or it returns the mandate only and your backend places it. Typed results
   and terms; in Swift, `paySubscription` and `tokenizeSubscription` on `HiPayApplePayPayment`. The mandate
   carries the schedule the sheet showed (trial window, first regular instalment).
-- **The order amount follows the decimals of its currency (ISO 4217)**: `"10.00"` in EUR, `"1200"` in JPY.
 - **Card and Apple Pay authorization on Compose Multiplatform, Android and Swift**: `authorize()` places an
   order your backend captures or cancels, with 3DS in the SDK, and the controller follows it in
   `authorizations`. Without the card component, Swift's `requestCardOrder` takes
@@ -27,6 +26,9 @@ the iOS XCFramework/SPM package.
 
 ### Changed
 
+- **BREAKING for currencies without 2 decimals — the order amount must have exactly its currency's
+  ISO 4217 decimals.** `"1200"` in JPY, `"12.345"` in TND; `"1200.00"` in JPY now fails validation. EUR
+  unchanged.
 - **The order options refuse the recurring payment flag** as a custom field: the SDK sets it itself.
 - **A closed pending-payment entry no longer reopens on refresh**, sales included.
 

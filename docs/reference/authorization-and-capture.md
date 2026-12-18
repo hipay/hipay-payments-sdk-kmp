@@ -71,7 +71,7 @@ token, use the Apple Pay subscription flows. On Android the function throws
 
 The order is recorded in the recovery store of the account that placed it: follow it with the
 recovery API on that account, `hiPayApplePayAccountConfig(config, applePayConfig)` in Kotlin,
-`applePay.recoveryConfiguration(for: configuration)` in Swift.
+`applePay.recoveryConfiguration(for: configuration)` in Swift. In Swift, the recovery API is in `HiPayCard`: add that product too.
 
 Apple Pay subscriptions place a `Sale` only, with no authorization variant: see
 [Apple Pay subscriptions](apple-pay-subscriptions.md).

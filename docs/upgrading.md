@@ -6,9 +6,10 @@ This page lists what changes for your integration when you move to a new SDK ver
 
 ### Android
 
-**The order amount must have exactly the decimals of its currency (ISO 4217).** `"10.00"` in EUR is
-unchanged; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. Send the
-amount your backend signs, as typed: the SDK never rewrites it. See [Order signature](reference/order-signature.md).
+**BREAKING (JPY, KRW, TND… only): the order amount must have exactly the decimals of its currency (ISO
+4217).** `"10.00"` in EUR is unchanged and `"10"` in EUR is still refused; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. The SDK
+sends the amount as typed, never rewritten; your backend signs it formatted like `number_format(amount, 2)`:
+see [Order signature](reference/order-signature.md).
 
 **`recurring_payment` is refused as a custom order field**: the SDK sets it itself. Building the options
 with it now fails with a `VALIDATION` error.
@@ -19,9 +20,10 @@ with it now fails with a `VALIDATION` error.
 
 ### iOS
 
-**The order amount must have exactly the decimals of its currency (ISO 4217).** `"10.00"` in EUR is
-unchanged; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. Send the
-amount your backend signs, as typed: the SDK never rewrites it. See [Order signature](reference/order-signature.md).
+**BREAKING (JPY, KRW, TND… only): the order amount must have exactly the decimals of its currency (ISO
+4217).** `"10.00"` in EUR is unchanged and `"10"` in EUR is still refused; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. The SDK
+sends the amount as typed, never rewritten; your backend signs it formatted like `number_format(amount, 2)`:
+see [Order signature](reference/order-signature.md).
 
 **`recurring_payment` is refused as a custom order field**: the SDK sets it itself. Building the options
 with it now fails with a `VALIDATION` error.
@@ -34,9 +36,10 @@ with it now fails with a `VALIDATION` error.
 
 ### Compose Multiplatform
 
-**The order amount must have exactly the decimals of its currency (ISO 4217).** `"10.00"` in EUR is
-unchanged; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. Send the
-amount your backend signs, as typed: the SDK never rewrites it. See [Order signature](reference/order-signature.md).
+**BREAKING (JPY, KRW, TND… only): the order amount must have exactly the decimals of its currency (ISO
+4217).** `"10.00"` in EUR is unchanged and `"10"` in EUR is still refused; `"1200"` in JPY is now accepted and `"1200.00"` refused, `"12.345"` in TND accepted. The SDK
+sends the amount as typed, never rewritten; your backend signs it formatted like `number_format(amount, 2)`:
+see [Order signature](reference/order-signature.md).
 
 **`recurring_payment` is refused as a custom order field**: the SDK sets it itself. Building the options
 with it now fails with a `VALIDATION` error.

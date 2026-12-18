@@ -8,7 +8,7 @@ Add the headless artifact instead of, or alongside, the card UI:
 ```kotlin
 // Android: app/build.gradle.kts dependencies { }
 // Compose Multiplatform: commonMain.dependencies { }
-implementation("com.hipay.payments:core:1.2.0")
+implementation("com.hipay.payments:core:1.3.0")
 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 ```
 
