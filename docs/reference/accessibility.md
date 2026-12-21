@@ -1,7 +1,7 @@
 # Accessibility
 
-What the card component already does for screen-reader, motor and low-vision users — and the few
-things your host can break without noticing. Everything here is implemented identically on the three
+What the card component does for screen-reader, motor and low-vision users, and what your app can
+break without noticing. Everything here is implemented identically on the three
 components (Android `:hipaycard`, Compose Multiplatform `:hipaycard-cmp`, iOS `HiPayCard`); where a
 platform differs, it is called out.
 
@@ -38,7 +38,7 @@ drop to instant instead of animating. Nothing is removed — only the animation.
 as buttons carrying a selected state, so a payer using a screen reader can hear which network the
 payment will be routed on and change it.
 
-## Saved cards, and the one path that needs your attention
+## Saved cards and deletion
 
 A saved card is a button announcing its brand, its last four digits and its expiry, plus a selected
 state. Deleting one is where the platforms and the assistive path deliberately diverge:
@@ -58,7 +58,7 @@ Deletion is also unreachable while a payment is in flight — on every path, inc
 action, which is emptied rather than merely ignored so a screen reader does not announce an action
 that would silently do nothing.
 
-## What your host can break
+## What your app can break
 
 **Wrapping the component in a single accessibility element.** Some hosts merge a whole section into
 one node for tidiness. Doing that to the card component collapses every field, error and saved card

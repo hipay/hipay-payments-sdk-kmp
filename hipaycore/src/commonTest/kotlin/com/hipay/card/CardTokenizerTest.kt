@@ -177,6 +177,7 @@ class CardTokenizerTest {
             .generateToken("4111111111111111", "12", "2026", "Test", "123", multiUse = false)
         val s = token.toString()
         assertTrue(s.contains("411111xxxxxx1111")) // backend-masked pan: allowed
+        assertFalse(s.contains(token.token))       // the token is redacted
         assertFalse(s.contains("CONOTOXIA"))       // no full field dump
         assertFalse(s.contains("Test"))
     }

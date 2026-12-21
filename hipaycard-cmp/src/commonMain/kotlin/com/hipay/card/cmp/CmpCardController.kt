@@ -1,4 +1,4 @@
-// PCI (NFR2): com.hipay.card path — NEVER log here, never expose the raw PAN or token.
+// PCI (NFR2): com.hipay.card path — NEVER log here, never expose the raw PAN; the token is never stored or logged.
 package com.hipay.card.cmp
 
 import androidx.compose.runtime.getValue
@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hipay.card.CardTokenizer
 import com.hipay.card.PaymentPhase
+import com.hipay.card.authorization.AuthorizationPoller
+import com.hipay.card.authorization.HiPayAuthorization
 import com.hipay.core.callback.hipayCallbackBase
 import com.hipay.card.model.CardInfo
 import com.hipay.card.model.CardToken
@@ -14,8 +16,14 @@ import com.hipay.card.store.OneClickError
 import com.hipay.card.store.OneClickErrorReason
 import com.hipay.card.store.SavedCard
 import com.hipay.card.store.SavedCardOutcome
+import com.hipay.card.recovery.HiPayPendingPayment
+import com.hipay.card.recovery.PendingPaymentResolver
 import com.hipay.card.recovery.PendingPaymentStore
+import com.hipay.card.recovery.authorizationNotRecorded
+import com.hipay.card.recovery.indeterminateAuthorizationOrRethrow
 import com.hipay.card.recovery.indeterminateOrRethrow
+import com.hipay.card.recovery.paymentAlreadyInFlight
+import com.hipay.card.recovery.provesNoAuthorizationOrder
 import com.hipay.card.store.SecureCardStore
 import com.hipay.card.store.cardNoLongerValidOrNull
 import com.hipay.card.store.coerceSavedCardsDisplayCount
@@ -32,13 +40,13 @@ import com.hipay.card.validation.CardValidators
 import com.hipay.card.validation.ValidationReason
 import com.hipay.card.validation.messageKey
 import com.hipay.core.HiPayConfig
-import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
 import com.hipay.core.callback.CallbackUrlParser
 import com.hipay.core.gateway.GatewayClient
 import com.hipay.core.monitoring.HiPayCheckoutMonitor
 import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.gateway.model.CustomerInfo
+import com.hipay.core.gateway.model.Operation
 import com.hipay.core.gateway.model.OrderOptions
 import com.hipay.core.gateway.model.OrderRequest
 import com.hipay.core.gateway.model.Transaction
@@ -52,6 +60,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -64,7 +73,8 @@ import kotlin.coroutines.resume
  * orchestrates it and drives tokenization/payment via `CardTokenizer`/`GatewayClient`.
  *
  * Uses the shared [CardNetwork] directly (no Android `HiPayCardNetwork`). The raw PAN never
- * leaves the holder and the vault token is consumed internally by [pay] (PCI/NFR2).
+ * leaves the holder; the vault token is never stored on the controller nor logged: [pay] consumes
+ * it, [authorize] returns it in memory to the host.
  *
  * Network detection is two-stage: local BIN detection drives the trailing icon per keystroke,
  * then — once the number is complete and Luhn-valid — the backend `resolveCardInfo` verdict
@@ -145,25 +155,52 @@ public class CmpCardController(
 
     private var recoveryStore: PendingPaymentStore? = null
 
+    /** In-module test seam for the recovery store — null in production, so the platform one is opened. */
+    internal var recoveryStoreFactory: (() -> PendingPaymentStore)? = null
+
+    /** The recovery store, opened on first use. Only call from [storeDispatcher]. */
+    private fun openRecovery(): PendingPaymentStore =
+        recoveryStore ?: (recoveryStoreFactory?.invoke() ?: createCmpPendingPaymentStore(config)).also { recoveryStore = it }
+
     /** Recovery is a convenience: a store that cannot be opened or written must never fail a payment. */
-    private suspend fun withRecovery(block: (PendingPaymentStore) -> Unit) {
+    private suspend fun withRecovery(block: (PendingPaymentStore) -> Boolean): Boolean =
         runCatching {
             withContext(storeDispatcher) {
-                block(recoveryStore ?: createCmpPendingPaymentStore(config).also { recoveryStore = it })
+                block(openRecovery())
             }
-        }
-    }
+        }.getOrDefault(false)
+
+    // Authorizations whose record failed: the store cannot answer for them, so a poll read throws.
+    // Written by the payment and read by the polling, possibly on another thread.
+    private val unrecorded = MutableStateFlow<Set<String>>(emptySet())
 
     /**
      * Submits the order, leaving a trace a crash cannot take away: recorded before the round-trip,
      * completed by the answer.
      */
-    private suspend fun submitOrder(order: OrderRequest, signature: String?): Transaction {
-        withRecovery { it.record(order.orderId, order.amount, order.currency) }
+    @OptIn(HiPayInternalApi::class)
+    private suspend fun submitOrder(order: OrderRequest, signature: String?, onOrderSent: (Boolean) -> Unit): Transaction {
+        val authorization = order.operation == Operation.AUTHORIZATION
+        // An entry kept from an earlier order with this id is never this call's to remove.
+        val existed = authorization && withRecovery { it.contains(order.orderId) }
+        val recorded = withRecovery { it.record(order.orderId, order.amount, order.currency, authorization) }
+        if (authorization) unrecorded.update { if (recorded) it - order.orderId else it + order.orderId }
+        onOrderSent(true)
         val transaction = try {
             orderResolver?.invoke(order, signature) ?: gateway.requestNewOrder(order, signature)
         } catch (e: HiPayException) {
-            indeterminateOrRethrow(e)
+            when {
+                !authorization -> indeterminateOrRethrow(e)
+                // A stored token the gateway rejects is a refusal, whatever the HTTP class.
+                cardNoLongerValidOrNull(e) != null || provesNoAuthorizationOrder(e) -> {
+                    // A refusal proves no order exists: there is nothing to follow or recover.
+                    if (recorded && !existed) withRecovery { it.acknowledge(order.orderId) }
+                    onOrderSent(false)
+                    throw e
+                }
+                // A lost answer, a 5xx or a reused order id: an order may exist, so it is followed.
+                else -> indeterminateAuthorizationOrRethrow(e)
+            }
         }
         recordOutcome(order.orderId, transaction)
         return transaction
@@ -174,8 +211,44 @@ public class CmpCardController(
      * would keep the order's own answer — `forwarding` for a challenge — and a later list would report
      * a payment as unfinished when this instance already saw it settle.
      */
+    @OptIn(HiPayInternalApi::class)
     private suspend fun recordOutcome(orderId: String, transaction: Transaction) {
-        withRecovery { it.complete(orderId, transaction.transactionReference, transaction.state) }
+        withRecovery { it.complete(orderId, transaction.transactionReference, transaction.state, transaction.status) }
+    }
+
+    /** The recorded entry for [orderId], or null when the store cannot be read. */
+    private suspend fun recordedEntry(orderId: String): HiPayPendingPayment? = try {
+        withContext(storeDispatcher) {
+            openRecovery()
+                .unresolvedPayments().firstOrNull { it.orderId == orderId }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private var recoveryResolver: PendingPaymentResolver? = null
+
+    /** One poll read; the resolver owns the store write and its terminal rule. Null only when the
+     *  store positively has no entry; a store that cannot answer throws, so the poller retries. */
+    @OptIn(HiPayInternalApi::class)
+    private suspend fun readAuthorization(orderId: String, signature: String?): HiPayPendingPayment? {
+        refreshResolver?.let { return it(orderId, signature) }
+        if (orderId in unrecorded.value) throw authorizationNotRecorded()
+        return withContext(storeDispatcher) { trackedResolver().refreshTracked(orderId, signature) }
+    }
+
+    /** The resolver behind the poll reads; opening the store may throw. Only call from
+     *  [storeDispatcher]. */
+    private fun trackedResolver(): PendingPaymentResolver = recoveryResolver ?: PendingPaymentResolver(
+        config,
+        openRecovery(),
+    ).also { recoveryResolver = it }
+
+    @OptIn(HiPayInternalApi::class)
+    private val poller by lazy {
+        pollClock?.let { AuthorizationPoller(::readAuthorization, it) } ?: AuthorizationPoller(::readAuthorization)
     }
 
     private suspend fun <T> withStore(block: (SecureCardStore) -> T): T =
@@ -622,6 +695,25 @@ public class CmpCardController(
      *  that is internal to :hipaycore. `scripts/check-order-options.sh` covers that line instead. */
     internal var orderResolver: (suspend (OrderRequest, String?) -> Transaction)? = null
 
+    /** In-module test seam for the vault call — null in production, so the tokenizer is called. */
+    internal var tokenResolver: (suspend (multiUse: Boolean) -> CardToken)? = null
+
+    /** In-module test seam for the authorization poll read — null in production, so the recovery
+     *  resolver is asked. */
+    internal var refreshResolver: (suspend (orderId: String, signature: String?) -> HiPayPendingPayment?)? = null
+
+    /** In-module test seam for the recovery store's acknowledge — null in production. */
+    internal var acknowledgeResolver: (suspend (orderId: String) -> Boolean)? = null
+
+    /** In-module test seams for the in-app 3DS challenge (the callback URL, null when cancelled) and
+     *  the transaction read that confirms it — null in production. */
+    internal var challengeResolver: (suspend (forwardUrl: String) -> String?)? = null
+    internal var transactionResolver: (suspend (reference: String, signature: String?) -> Transaction)? = null
+
+    /** In-module test seam for the polling clock, so a test runs it on virtual time. Read once, when
+     *  the poller is first used; null in production, where it is the wall clock. */
+    internal var pollClock: (() -> Long)? = null
+
     /** Backend co-brand refinement (mirrors the native controllers): the Secure Vault is the
      *  only source that can see a domestic co-brand (CB/BCMC), so the offered set is re-derived
      *  from its verdict. A stale verdict (the payer kept typing) is dropped; a failure degrades
@@ -730,8 +822,8 @@ public class CmpCardController(
     private fun nextYear(): String = (currentYear() + 1).toString()
 
     /**
-     * Tokenizes the card and creates the order. The vault token is consumed here and never
-     * exposed (PCI/NFR2). Card fields are cleared after a successful order.
+     * Tokenizes the card and creates the order. The vault token is consumed here, never stored
+     * nor logged. Card fields are cleared after a successful order.
      *
      * 3DS on a FORWARDING outcome, by [threeDS] mode (iOS):
      * - [HiPayThreeDSMode.IN_APP_SESSION] (default): in-app `ASWebAuthenticationSession`,
@@ -755,7 +847,162 @@ public class CmpCardController(
         threeDS: HiPayThreeDSMode = HiPayThreeDSMode.IN_APP_SESSION,
         saveCard: Boolean = false,
         options: OrderOptions? = null,
-    ): Transaction {
+    ): Transaction = placeOrder(
+        operation = Operation.SALE,
+        orderId = orderId,
+        amount = amount,
+        currency = currency,
+        description = description,
+        language = language,
+        redirectScheme = redirectScheme,
+        authenticationIndicator = authenticationIndicator,
+        signature = signature,
+        customer = customer,
+        shipping = shipping,
+        threeDS = threeDS,
+        saveCard = saveCard,
+        options = options,
+    ).transaction
+
+    /**
+     * Places an `Authorization` order instead of a sale, and hands back the token and what a capture
+     * needs. Same routing, 3DS and card handling as [pay], one-click included (the token is then the
+     * stored multi-use one). With [saveCard], the card is saved and the token is its reusable one;
+     * otherwise it is single-use. The order is followed while the card view is on screen — see
+     * [authorizations].
+     */
+    public suspend fun authorize(
+        orderId: String,
+        amount: String,
+        currency: String = "EUR",
+        description: String,
+        language: String = "en_GB",
+        redirectScheme: String,
+        authenticationIndicator: Int = 0,
+        signature: String? = null,
+        customer: CustomerInfo? = null,
+        shipping: CustomerInfo? = null,
+        threeDS: HiPayThreeDSMode = HiPayThreeDSMode.IN_APP_SESSION,
+        saveCard: Boolean = false,
+        options: OrderOptions? = null,
+    ): HiPayAuthorization = followAuthorization(orderId, amount, currency, signature) { onOrderSent ->
+        placeOrder(
+            operation = Operation.AUTHORIZATION,
+            orderId = orderId,
+            amount = amount,
+            currency = currency,
+            description = description,
+            language = language,
+            redirectScheme = redirectScheme,
+            authenticationIndicator = authenticationIndicator,
+            signature = signature,
+            customer = customer,
+            shipping = shipping,
+            threeDS = threeDS,
+            saveCard = saveCard,
+            options = options,
+            onOrderSent = onOrderSent,
+        )
+    }
+
+    /** Runs an authorization under the in-flight guard and registers it for polling. */
+    @OptIn(HiPayInternalApi::class)
+    private suspend fun followAuthorization(
+        orderId: String,
+        amount: String,
+        currency: String,
+        signature: String?,
+        place: suspend (onOrderSent: (Boolean) -> Unit) -> PlacedOrder,
+    ): HiPayAuthorization {
+        if (isProcessing) throw paymentAlreadyInFlight()
+        var sent = false
+        val placed = try {
+            place { sent = it }
+        } catch (e: Throwable) {
+            // The order may exist even though the call failed (3DS, cancellation): follow it anyway.
+            @OptIn(HiPayInternalApi::class)
+            if (sent) poller.register(orderId, signature, amount, currency, snapshot = null)
+            throw e
+        }
+        @OptIn(HiPayInternalApi::class)
+        poller.register(orderId, signature, amount, currency, recordedEntry(orderId))
+        return HiPayAuthorization(placed.token, placed.transaction.transactionReference, placed.transaction)
+    }
+
+    /** The authorizations this controller placed, newest first, refreshed while they are polled. */
+    public val authorizations: StateFlow<List<HiPayPendingPayment>>
+        @OptIn(HiPayInternalApi::class) get() = poller.authorizations
+
+    /**
+     * Follows [authorizations] until cancelled. The card view calls it while on screen; a headless
+     * host may call it from its own scope. Single-flight.
+     */
+    public suspend fun pollAuthorizations() {
+        @OptIn(HiPayInternalApi::class)
+        poller.run()
+    }
+
+    /**
+     * Acknowledges [orderId] in the recovery store and drops it from [authorizations] at once. Returns
+     * whether a store entry was removed.
+     */
+    @OptIn(HiPayInternalApi::class)
+    public suspend fun acknowledgeAuthorization(orderId: String): Boolean {
+        val removed = acknowledgeResolver?.invoke(orderId)
+            ?: withContext(storeDispatcher) { openRecovery().acknowledge(orderId) }
+        poller.acknowledged(orderId)
+        return removed
+    }
+
+    /**
+     * Reads [orderId] from the gateway now, with the signature of its `authorize()` call, and updates
+     * [authorizations] at once. Null for an order this controller did not authorize, or whose entry is
+     * gone. Throws on a refused or failed read, as `refreshPayment` does, and when the recovery store
+     * could not record the order.
+     */
+    @OptIn(HiPayInternalApi::class)
+    public suspend fun refreshAuthorization(orderId: String): HiPayPendingPayment? = poller.refreshNow(orderId)
+
+    private class PlacedOrder(val token: String, val transaction: Transaction)
+
+    /** Tokenizes the entered card, then drops the CVV and its blur flag once it has been used. */
+    private suspend fun generateToken(multiUse: Boolean): CardToken {
+        val token = tokenResolver?.invoke(multiUse) ?: tokenizer.generateToken(
+            cardNumber = panDigits,
+            expiryMonth = expiryMonth,
+            expiryYear = expiryYear,
+            holder = holder,
+            cvc = if (isCvcRequired) cvc else "",
+            multiUse = multiUse,
+        )
+        // The CVV goes the moment it has been used: PCI-DSS forbids retaining it past
+        // authorisation. Its blur flag goes WITH it: `cvcErrorKey` is blur-gated, so an emptied
+        // field that still counts as blurred turns red for the whole rest of the flow — the order
+        // call and, on the external-browser path, minutes of 3DS. The other fields go on the way
+        // out, in `clearEnteredCard`.
+        cvc = ""
+        cvcBlurred = false
+        return token
+    }
+
+    /** The body shared by [pay] and [authorize]; only the [operation] differs. */
+    private suspend fun placeOrder(
+        operation: Operation,
+        orderId: String,
+        amount: String,
+        currency: String,
+        description: String,
+        language: String,
+        redirectScheme: String,
+        authenticationIndicator: Int,
+        signature: String?,
+        customer: CustomerInfo?,
+        shipping: CustomerInfo?,
+        threeDS: HiPayThreeDSMode,
+        saveCard: Boolean,
+        options: OrderOptions?,
+        onOrderSent: (Boolean) -> Unit = {},
+    ): PlacedOrder {
         // One-click routing: with a saved card selected, the same host call pays via the
         // stored token — no tokenization, no CVV; the host's single touch-point is preserved.
         val routedCard = selectedSavedCard
@@ -763,9 +1010,11 @@ public class CmpCardController(
             // A one-click payment saves nothing — clear any stale outcome from an earlier
             // new-card pay so the host never reads a save result against this transaction.
             lastSaveOutcome = null
-            // payWithSavedCard refreshes the saved-card state itself, inside its processing lock,
+            // placeSavedCardOrder refreshes the saved-card state itself, inside its processing lock,
             // on COMPLETED and on CARD_NO_LONGER_VALID — so there is no post-unlock double-tap window.
-            return payWithSavedCard(
+            return placeSavedCardOrder(
+                operation = operation,
+                onOrderSent = onOrderSent,
                 card = routedCard,
                 orderId = orderId,
                 amount = amount,
@@ -789,21 +1038,7 @@ public class CmpCardController(
         paymentPhase = PaymentPhase.TOKENIZING
         try {
         val product = network.productCode()
-        val token = tokenizer.generateToken(
-            cardNumber = panDigits,
-            expiryMonth = expiryMonth,
-            expiryYear = expiryYear,
-            holder = holder,
-            cvc = if (isCvcRequired) cvc else "",
-            multiUse = effectiveSave,
-        )
-        // The CVV goes the moment it has been used: PCI-DSS forbids retaining it past
-        // authorisation. Its blur flag goes WITH it: `cvcErrorKey` is blur-gated, so an emptied
-        // field that still counts as blurred turns red for the whole rest of the flow — the order
-        // call and, on the external-browser path, minutes of 3DS. The other fields go on the way
-        // out, in `clearEnteredCard`.
-        cvc = ""
-        cvcBlurred = false
+        val token = generateToken(multiUse = effectiveSave)
         val base = hipayCallbackBase(redirectScheme, orderId)
         paymentPhase = PaymentPhase.CREATING_ORDER
         val order = OrderRequest(
@@ -816,6 +1051,7 @@ public class CmpCardController(
             pendingUrl = "$base/pending",
             exceptionUrl = "$base/exception",
             cancelUrl = "$base/cancel",
+            operation = operation,
             currency = currency,
             language = language,
             customer = customer,
@@ -829,7 +1065,7 @@ public class CmpCardController(
             oneClick = effectiveSave,
         )
         options?.let { order.withOptions(it) }
-        val transaction = submitOrder(order, signature)
+        val transaction = submitOrder(order, signature, onOrderSent)
         val final = resolve3DS(transaction, redirectScheme, signature, threeDS)
         recordOutcome(order.orderId, final)
         if (effectiveSave) {
@@ -839,7 +1075,7 @@ public class CmpCardController(
                 reloadQuietly(reselectMostRecent = true) // the new card appears, pre-selected for the next payment
             }
         }
-        return final
+        return PlacedOrder(token.token, final)
         } finally {
             isProcessing = false
             paymentPhase = null
@@ -873,7 +1109,41 @@ public class CmpCardController(
         shipping: CustomerInfo? = null,
         threeDS: HiPayThreeDSMode = HiPayThreeDSMode.IN_APP_SESSION,
         options: OrderOptions? = null,
-    ): Transaction {
+    ): Transaction = placeSavedCardOrder(
+        operation = Operation.SALE,
+        card = card,
+        orderId = orderId,
+        amount = amount,
+        currency = currency,
+        description = description,
+        language = language,
+        redirectScheme = redirectScheme,
+        authenticationIndicator = authenticationIndicator,
+        signature = signature,
+        customer = customer,
+        shipping = shipping,
+        threeDS = threeDS,
+        options = options,
+    ).transaction
+
+    /** The body shared by [payWithSavedCard] and a one-click [authorize]; only the [operation] differs. */
+    private suspend fun placeSavedCardOrder(
+        operation: Operation,
+        card: SavedCard,
+        orderId: String,
+        amount: String,
+        currency: String,
+        description: String,
+        language: String,
+        redirectScheme: String,
+        authenticationIndicator: Int,
+        signature: String?,
+        customer: CustomerInfo?,
+        shipping: CustomerInfo?,
+        threeDS: HiPayThreeDSMode,
+        options: OrderOptions?,
+        onOrderSent: (Boolean) -> Unit = {},
+    ): PlacedOrder {
         lastOneClickError = null // a fresh attempt supersedes the previous outcome
         // Sampled before the (possibly long) 3DS round-trip: the reason must reflect the
         // card as it was when the payer tapped Pay.
@@ -893,6 +1163,7 @@ public class CmpCardController(
                 pendingUrl = "$base/pending",
                 exceptionUrl = "$base/exception",
                 cancelUrl = "$base/cancel",
+                operation = operation,
                 currency = currency,
                 language = language,
                 customer = customer,
@@ -904,7 +1175,7 @@ public class CmpCardController(
             )
             val transaction = try {
                 options?.let { order.withOptions(it) }
-                submitOrder(order, signature)
+                submitOrder(order, signature, onOrderSent)
             } catch (e: HiPayException) {
                 val cnlv = cardNoLongerValidOrNull(e)
                 if (cnlv != null) {
@@ -946,7 +1217,7 @@ public class CmpCardController(
                 // is no post-unlock double-tap window on the store read.
                 reloadQuietly(reselectMostRecent = true)
             }
-            return final
+            return PlacedOrder(card.token, final)
         } finally {
             isProcessing = false
             paymentPhase = null
@@ -1020,9 +1291,16 @@ public class CmpCardController(
         val callbackUrl: String? = when (threeDS) {
             // In-app session self-captures the scheme:// callback. Suspend until it completes;
             // a null callback = user cancelled the sheet → reconcile with the server below (never assume abort).
-            HiPayThreeDSMode.IN_APP_SESSION -> suspendCancellableCoroutine { cont ->
-                threeDSLauncher.launchInApp(forwardUrl, redirectScheme) { url ->
-                    if (cont.isActive) cont.resume(url)
+            HiPayThreeDSMode.IN_APP_SESSION -> {
+                val seam = challengeResolver
+                if (seam != null) {
+                    seam(forwardUrl)
+                } else {
+                    suspendCancellableCoroutine { cont ->
+                        threeDSLauncher.launchInApp(forwardUrl, redirectScheme) { url ->
+                            if (cont.isActive) cont.resume(url)
+                        }
+                    }
                 }
             }
             // External Safari: suspend until the host forwards the app-scheme return via resume3DS,
@@ -1071,7 +1349,7 @@ public class CmpCardController(
     private suspend fun reconcileOrPending(reference: String?, signature: String?): Transaction {
         if (reference == null) return Transaction.verificationPending(null)
         return try {
-            gateway.getTransaction(reference, signature)
+            transactionResolver?.invoke(reference, signature) ?: gateway.getTransaction(reference, signature)
         } catch (e: Exception) {
             Transaction.verificationPending(reference)
         }

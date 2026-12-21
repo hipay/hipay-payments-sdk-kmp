@@ -1,3 +1,5 @@
+@file:OptIn(com.hipay.core.monitoring.HiPayInternalApi::class)
+
 package com.hipay.card.store
 
 import com.hipay.core.Environment

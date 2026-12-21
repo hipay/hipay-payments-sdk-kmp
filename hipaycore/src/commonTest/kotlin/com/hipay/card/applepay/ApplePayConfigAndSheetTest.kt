@@ -88,6 +88,42 @@ class ApplePayConfigAndSheetTest {
         }
     }
 
+    // The sheet takes the amount exactly as the order will: in the ISO 4217 decimals of the currency.
+    @Test
+    fun amountInTheCurrencyDecimals_reachesTheSheetAsTyped() {
+        listOf("9.00" to "EUR", "9.99" to "EUR", "1200" to "JPY", "12.345" to "TND", "12.000" to "TND")
+            .forEach { (amount, currency) ->
+                assertEquals(amount, sheet(amount = amount, currencyCode = currency).amount, "$amount $currency")
+            }
+    }
+
+    @Test
+    fun amountNotInTheCurrencyDecimals_failsBeforeTheSheet_namingAmount_withoutTheValue() {
+        listOf(
+            "9" to "EUR", "9.5" to "EUR", "9.999" to "EUR",
+            "1200.00" to "JPY", "1200.5" to "JPY",
+            "12.3" to "TND", "12.3456" to "TND",
+            "9,99" to "EUR", "1e2" to "EUR", "-1.00" to "EUR",
+        ).forEach { (amount, currency) ->
+            val e = assertFailsWith<HiPayException>("accepted $amount $currency") {
+                sheet(amount = amount, currencyCode = currency)
+            }
+            assertEquals(HiPayErrorCode.VALIDATION, e.code)
+            assertTrue(e.message!!.startsWith("amount: "), e.message)
+            assertFalse(e.message!!.contains(amount), "the error echoes the amount")
+        }
+        val jpy = assertFailsWith<HiPayException> { sheet(amount = "1200.00", currencyCode = "JPY") }
+        assertEquals("amount: must have exactly 0 decimals for JPY (e.g. \"10\")", jpy.message)
+    }
+
+    // The currency is checked before the amount, whose decimals it decides.
+    @Test
+    fun invalidCurrency_refusedOnTheCurrencyBeforeTheAmount() {
+        val e = assertFailsWith<HiPayException> { sheet(amount = "1200", currencyCode = "JPYX") }
+        assertEquals(HiPayErrorCode.VALIDATION, e.code)
+        assertEquals("Apple Pay: currency must be a 3-letter ISO code", e.message)
+    }
+
     @Test
     fun malformedIsoCodesFailBeforeTheSheetOpens() {
         val currency = assertFailsWith<HiPayException> { sheet(currencyCode = "") }
