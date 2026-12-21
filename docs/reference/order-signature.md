@@ -10,9 +10,12 @@ signature = lowercase hex( SHA-1( orderId + signedAmount + currency + passphrase
 ```
 
 - **SHA-1**, whatever hashing algorithm your account is set to: another algorithm is refused with
-  HTTP 401, `1000001 Invalid Signature`.
+  HTTP 401, `1000001 Invalid Signature`. Your account's hashing setting applies to the signatures
+  HiPay sends you (notifications, redirects: see
+  [Signature verification](https://docs.hipay.com/references/api/signature-verification)), never to
+  this order signature.
 - `orderId` and `currency` exactly as sent with the order.
-- `passphrase`: HiPay Console ▸ Integration ▸ Security ▸ secret passphrase.
+- `passphrase`: HiPay Console, _"Old interface > Integration > Security Settings"_, secret passphrase.
 - **`signedAmount` is the amount formatted like PHP `number_format(amount, 2)`, whatever the
   currency:** rounded half-up to 2 decimals, a dot as decimal separator, a comma between thousands.
 
