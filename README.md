@@ -8,10 +8,10 @@ to the legacy native iOS/Android SDKs. Android and KMP ship through Maven Centra
 
 | Your app | Guide | What you depend on |
 |---|---|---|
-| Native **Android** (Jetpack Compose) | [Android](docs/integration/android.md) | `com.hipay.payments:card` |
-| Native **iOS** (SwiftUI) | [iOS](docs/integration/ios.md) | SPM products `HiPayCard` / `HiPayCore` |
-| **Kotlin / Compose Multiplatform** | [Compose Multiplatform](docs/integration/cmp.md) | `com.hipay.payments:card-cmp` |
-| Adding **Apple Pay** (iOS) | [Apple Pay](docs/integration/apple-pay.md) | `com.hipay.payments:applepay-cmp` |
+| Native **Android** (Jetpack Compose) | [Android](docs/reference/android-integration.md) | `com.hipay.payments:card` |
+| Native **iOS** (SwiftUI) | [iOS](docs/reference/ios-integration.md) | SPM products `HiPayCard` / `HiPayCore` |
+| **Kotlin / Compose Multiplatform** | [Compose Multiplatform](docs/reference/cmp-integration.md) | `com.hipay.payments:card-cmp` |
+| Adding **Apple Pay** (iOS) | [Apple Pay](docs/reference/apple-pay.md) | SPM product `HiPayApplePay`, or `com.hipay.payments:applepay-cmp` |
 
 Also: [documentation home](docs/index.md) · [changelog](CHANGELOG.md) ·
 [contributing](CONTRIBUTING.md) · [report an issue](https://github.com/hipay/hipay-payments-sdk-kmp/issues)
@@ -20,7 +20,7 @@ Rendered and searchable, with a version selector:
 <https://hipay.github.io/hipay-payments-sdk-kmp/>
 
 The guides live next to the code, so the version you are reading always matches the version you
-depend on. A rendered, versioned site is planned; until it is deployed, read them here.
+depend on.
 
 ## Layout
 
@@ -50,8 +50,7 @@ Styling: the card component accepts an optional
 field metrics) via the `style` parameter — rendered on CMP-iOS, on iOS-native
 (`HiPayCardTheme(style:)` bridges it to SwiftUI), on Android-native, and on
 CMP-Android (which delegates to the native Android component). The default
-look is light-mode: dark-mode hosts should pass a
-dark-adapted style until dedicated dark-theme support ships.
+appearance follows the host's light/dark theme.
 
 ## Customizing the card component
 
@@ -85,13 +84,13 @@ fail-fast bounds):
 
 ```swift
 var theme = HiPayCardTheme.hipayDefault
-theme.iconColor = UIColor(red: 0.38, green: 0, blue: 0.93, alpha: 1)
+theme.iconColor = Color(red: 0.38, green: 0, blue: 0.93)
 theme.cornerRadius = 12
 HiPayCardEntryView(controller: controller, theme: theme)
 ```
 
 The custom placeholder color applies from iOS 17 (iOS 15/16 keep the system gray). The
-default baseline is light-mode — pass a dark-adapted style for dark hosts.
+default appearance follows the host's light/dark theme.
 
 ### Localization — `HiPaySettings` / `localeOverride`
 
@@ -142,7 +141,7 @@ credentials skip silently when `.hipay_stage_env` is absent.
 - The library **never computes HS signatures** — the secret passphrase must
   stay on the merchant backend.
 - Card data (PAN/CVC) is confined to the card module, never logged, and
-  cleared after tokenization; `HiPayException` messages are SDK-synthesized
+  cleared when a payment ends, whatever the outcome; `HiPayException` messages are SDK-synthesized
   (no backend text echo).
 
 ## Distribution
@@ -151,8 +150,8 @@ One version number covers both channels.
 
 | Channel | Artifacts |
 |---|---|
-| Maven Central | `com.hipay.payments:core`, `:card`, `:card-cmp` |
-| Swift Package Manager | products `HiPayCore` and `HiPayCard`, from `hipay-payments-sdk-ios` |
+| Maven Central | `com.hipay.payments:core`, `:card`, `:card-cmp`, `:applepay-cmp` |
+| Swift Package Manager | products `HiPayCore`, `HiPayCard` and `HiPayApplePay`, from `hipay-payments-sdk-ios` |
 
 Every published artifact is GPG-signed; the SPM binary is pinned by checksum. See the
 [integration guides](docs/index.md) to add it to a project.

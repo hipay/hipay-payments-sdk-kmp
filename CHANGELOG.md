@@ -7,6 +7,36 @@ the iOS XCFramework/SPM package.
      A version heading must be EXACTLY "## x.y.z" — no date, no title. The release pipeline matches
      that line verbatim, so any suffix produces empty release notes. Put the date on the line below. -->
 
+## 1.3.0
+
+### Added
+
+- **Apple Pay subscriptions (iOS 16), from Compose Multiplatform and native Swift.** Two ways to enrol: the
+  SDK places the first payment, or it returns the mandate only and your backend places it. Typed results
+  and terms; in Swift, `paySubscription` and `tokenizeSubscription` on `HiPayApplePayPayment`. The mandate
+  carries the schedule the sheet showed (trial window, first regular instalment).
+- **Card and Apple Pay authorization on Compose Multiplatform, Android and Swift**: `authorize()` places an
+  order your backend captures or cancels, with 3DS in the SDK, and the controller follows it in
+  `authorizations`. Without the card component, Swift's `requestCardOrder` takes
+  `operation: .authorization`, as Kotlin's `OrderRequest` already did. See the Authorization and capture page.
+
+### Deprecated
+
+- **`createPendingPaymentStore` on Compose Multiplatform iOS**: use `rememberHiPayPaymentRecovery`.
+
+### Changed
+
+- **BREAKING for currencies without 2 decimals — the order amount must have exactly its currency's
+  ISO 4217 decimals.** `"1200"` in JPY, `"12.345"` in TND; `"1200.00"` in JPY now fails validation. EUR
+  unchanged.
+- **The order options refuse the recurring payment flag** as a custom field: the SDK sets it itself.
+- **A closed pending-payment entry no longer reopens on refresh**, sales included.
+
+### Fixed
+
+- **The expired card message is shorter**: "Card expired" ("Carte expirée", "Carta scaduta").
+- **The security code error shows under the security code field**, no longer under the expiry date.
+
 ## 1.2.0
 
 ### Added

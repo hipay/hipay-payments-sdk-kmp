@@ -1,0 +1,74 @@
+{
+  "folders": {
+    "guide": "guides/online-payments/mobile-sdk",
+    "reference": "references/sdk/mobile-sdk"
+  },
+  "legacyFolders": [
+    "mobile-sdk"
+  ],
+  "versionedSite": "https://hipay.github.io/hipay-payments-sdk-kmp/latest/",
+  "guide": [
+    {
+      "source": "guide/overview.md",
+      "group": [
+        "Guides",
+        "Online Payments",
+        "Accept payments"
+      ],
+      "replaces": [
+        "Accept payments on Mobile app",
+        "to-be-completed"
+      ]
+    },
+    {
+      "source": "guide/apple-pay-app.md",
+      "group": [
+        "Guides",
+        "Online Payments",
+        "Add payment methods",
+        "Apple Pay"
+      ]
+    }
+  ],
+  "reference": {
+    "parent": [
+      "API and SDK References",
+      "SDK Reference"
+    ],
+    "group": "HiPay Payments Mobile SDK",
+    "pages": [
+      "reference/getting-started.md",
+      {
+        "group": "Android",
+        "pages": [
+          "reference/android-configuration.md",
+          "reference/android-integration.md",
+          "reference/android-advanced-integration.md"
+        ]
+      },
+      {
+        "group": "iOS",
+        "pages": [
+          "reference/ios-configuration.md",
+          "reference/ios-integration.md",
+          "reference/ios-advanced-integration.md"
+        ]
+      },
+      {
+        "group": "Compose Multiplatform",
+        "pages": [
+          "reference/cmp-configuration.md",
+          "reference/cmp-integration.md",
+          "reference/cmp-advanced-integration.md"
+        ]
+      },
+      "reference/apple-pay.md",
+      "reference/apple-pay-subscriptions.md",
+      "reference/authorization-and-capture.md",
+      "reference/order-signature.md",
+      "reference/privacy.md",
+      "reference/accessibility.md",
+      "reference/stage-testing.md"
+    ]
+  }
+}

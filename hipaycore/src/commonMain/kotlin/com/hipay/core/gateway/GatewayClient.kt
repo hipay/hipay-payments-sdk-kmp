@@ -6,6 +6,7 @@ import com.hipay.card.validation.CardNetworks
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
+import com.hipay.core.gateway.model.Operation
 import com.hipay.core.gateway.model.OrderRequest
 import com.hipay.core.gateway.model.Transaction
 import com.hipay.core.http.HipayHttpClient
@@ -14,6 +15,7 @@ import com.hipay.core.monitoring.CheckoutData
 import com.hipay.core.monitoring.CheckoutDataSender
 import com.hipay.core.monitoring.CheckoutEvent
 import com.hipay.core.monitoring.CheckoutSession
+import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.monitoring.Monitoring
 import com.hipay.core.monitoring.utcTimestamp
 import io.ktor.client.engine.HttpClientEngine
@@ -63,12 +65,13 @@ public class GatewayClient internal constructor(
     private val http = HipayHttpClient(config, engine)
 
     /** Creates an order (POST `{gateway-v1}/order`) and returns the resulting transaction. */
+    @OptIn(HiPayInternalApi::class)
     @Throws(HiPayException::class, CancellationException::class)
     public suspend fun requestNewOrder(order: OrderRequest, signature: String? = null): Transaction {
         val requestedAt = utcTimestamp()
         // Recorded BEFORE the round-trip: an interruption in this window is precisely the case where
         // nothing else would be left, since the HiPay reference does not exist yet.
-        recovery?.record(order.orderId, order.amount, order.currency)
+        recovery?.record(order.orderId, order.amount, order.currency, order.operation == Operation.AUTHORIZATION)
         val body = http.postForm(
             url = config.environment.gatewayV1Url + "order",
             fields = order.toFields(),
@@ -76,7 +79,7 @@ public class GatewayClient internal constructor(
         )
         val transaction = parseTransaction(body)
         // The store write first: it is the payment-critical one. Reporting is best effort.
-        recovery?.complete(order.orderId, transaction.transactionReference, transaction.state)
+        recovery?.complete(order.orderId, transaction.transactionReference, transaction.state, transaction.status)
         reportOrder(order, transaction, requestedAt)
         return transaction
     }

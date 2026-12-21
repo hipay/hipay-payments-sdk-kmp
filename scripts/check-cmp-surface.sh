@@ -46,7 +46,45 @@ check_file() {
     echo "OK: $(basename "$file") — $entries entry point(s), $declared declaring the surface"
 }
 
+# The card controller declares its surface when it is built, so every member it exposes, the
+# authorization ones included, runs after the declaration. That holds only while the declaration sits
+# in the controller's init block and the authorization calls stay members of that class.
+check_controller() {
+    local file="$1"
+    if [ ! -f "$file" ]; then
+        echo "ERROR: $file not found. Did the module move? Update this check rather than deleting it." >&2
+        fail=1
+        return
+    fi
+    local declared
+    declared=$(awk -v declare="$DECLARE" '
+        /^actual class HiPayCardController/ { inClass = 1 }
+        /^[[:space:]]*(\/\/|\/\*|\*)/ { next }
+        inClass && /^    init \{/ { inInit = 1 }
+        inInit && index($0, declare) { n++ }
+        inInit && /^    \}/ { inInit = 0; inClass = 0 }
+        END { print n + 0 }
+    ' "$file")
+    if [ "$declared" -ne 1 ]; then
+        echo "ERROR: $file — HiPayCardController's init block must declare the CMP surface (found $declared)." >&2
+        fail=1
+        return
+    fi
+    local member
+    for member in 'actual suspend fun authorize(' 'actual suspend fun refreshAuthorization(' \
+                  'actual suspend fun acknowledgeAuthorization(' 'actual suspend fun pollAuthorizations('; do
+        if ! grep -q "^    $member" "$file"; then
+            echo "ERROR: $file — '$member' is not a member of HiPayCardController: its surface is not declared." >&2
+            fail=1
+            return
+        fi
+    done
+    echo "OK: $(basename "$file") — the controller declares the surface before its authorization calls"
+}
+
 check_file "hipay-applepay-cmp/src/iosMain/kotlin/com/hipay/card/applepay/cmp/HiPayApplePayPayment.ios.kt"
+check_controller "hipaycard-cmp/src/iosMain/kotlin/com/hipay/card/cmp/HiPayCardEntry.ios.kt"
+check_controller "hipaycard-cmp/src/androidMain/kotlin/com/hipay/card/cmp/HiPayCardEntry.android.kt"
 
 if [ "$fail" -ne 0 ]; then
     exit 1

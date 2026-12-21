@@ -1,9 +1,12 @@
 package com.hipay.card
 
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hipay.core.Environment
 import com.hipay.core.HiPayConfig
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,5 +126,31 @@ class CardEntryErrorsTest {
 
         robot.tap(HiPayCardEntryTags.CVC_INFO) // toggle off
         robot.assertTagAbsent(HiPayCardEntryTags.CVC_TOOLTIP)
+    }
+
+    // Each error sits under its own field: the security code error under the security code, not
+    // under the expiry date beside it.
+    @Test
+    fun expiryAndCvcErrorsShowUnderTheirOwnField() {
+        val robot = CardEntryRobot(composeRule)
+        robot.setContent { HiPayCardEntry(controller(), localeOverride = "en") }
+
+        robot.type(HiPayCardEntryTags.NUMBER, "4111111111111111")
+        robot.type(HiPayCardEntryTags.EXPIRY, "13")
+        robot.type(HiPayCardEntryTags.CVC, "12")
+        robot.focus(HiPayCardEntryTags.HOLDER) // blur the CVC field
+        robot.focus(HiPayCardEntryTags.EXPIRY)
+        robot.focus(HiPayCardEntryTags.HOLDER) // blur the expiry field
+
+        fun bounds(tag: String) = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()
+        val expiry = bounds(HiPayCardEntryTags.EXPIRY)
+        val cvc = bounds(HiPayCardEntryTags.CVC)
+        val expiryError = bounds(HiPayCardEntryTags.error("expiry"))
+        val cvcError = bounds(HiPayCardEntryTags.error("cvc"))
+
+        assertTrue("CVC error below the CVC field", cvcError.top >= cvc.bottom)
+        assertTrue("CVC error in the CVC column", cvcError.left >= cvc.left)
+        assertTrue("expiry error below the expiry field", expiryError.top >= expiry.bottom)
+        assertTrue("expiry error in the expiry column", expiryError.right <= cvc.left)
     }
 }

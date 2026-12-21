@@ -16,6 +16,10 @@ strict: true
 
 theme:
   name: material
+  # HiPay branding, so this site and docs.hipay.com look alike; docs/stylesheets/hipay.css sets the colours.
+  logo: assets/hipay-logo.png
+  favicon: assets/favicon.png
+  font: { text: Roboto }
   features:
     - navigation.sections
     - navigation.top
@@ -24,10 +28,17 @@ theme:
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
+      primary: custom
+      accent: custom
       toggle: { icon: material/weather-night, name: Switch to dark mode }
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
+      primary: custom
+      accent: custom
       toggle: { icon: material/weather-sunny, name: Switch to light mode }
+
+extra_css:
+  - stylesheets/hipay.css
 
 extra:
   version:
@@ -38,22 +49,70 @@ extra:
 
 markdown_extensions:
   - admonition
+  # Collapsible blocks, published as accordions on docs.hipay.com.
+  - pymdownx.details
   - attr_list
   - tables
   - toc: { permalink: true }
-  - pymdownx.superfences
+  - md_in_html
+  # Mermaid diagrams, rendered by Material; Mintlify renders the same fences natively.
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed: { alternate_style: true }
   - pymdownx.highlight: { anchor_linenums: true }
   - pymdownx.inlinehilite
   # Lets docs/changelog.md include the repository CHANGELOG.md instead of duplicating it.
   - pymdownx.snippets: { base_path: ["."] }
 
+# Shared fragments pulled in by pymdownx.snippets, and the Mintlify map: not published.
+exclude_docs: |
+  reference/snippets/
+  mintlify-map.json
+
+# Broken anchors fail the build too: the pages are also published on docs.hipay.com.
+validation:
+  anchors: warn
+
+# Pages moved in 1.3.0: the old URLs of the versioned site keep working.
+plugins:
+  - search
+  - redirects:
+      redirect_maps:
+        integration/android.md: reference/android-integration.md
+        integration/ios.md: reference/ios-integration.md
+        integration/cmp.md: reference/cmp-integration.md
+        integration/apple-pay.md: reference/apple-pay.md
+        privacy.md: reference/privacy.md
+        accessibility.md: reference/accessibility.md
+
 nav:
   - Home: index.md
-  - Integration:
-      - Android: integration/android.md
-      - iOS: integration/ios.md
-      - Kotlin / Compose Multiplatform: integration/cmp.md
-  - Apple Pay: integration/apple-pay.md
-  - Accessibility: accessibility.md
-  - Privacy: privacy.md
+  - Guide:
+      - Accept Payments on Mobile app: guide/overview.md
+      - Apple Pay - App: guide/apple-pay-app.md
+  - SDK Reference:
+      - Getting started: reference/getting-started.md
+      - Android:
+          - Configuration: reference/android-configuration.md
+          - Integration: reference/android-integration.md
+          - Advanced integration: reference/android-advanced-integration.md
+      - iOS:
+          - Configuration: reference/ios-configuration.md
+          - Integration: reference/ios-integration.md
+          - Advanced integration: reference/ios-advanced-integration.md
+      - Compose Multiplatform:
+          - Configuration: reference/cmp-configuration.md
+          - Integration: reference/cmp-integration.md
+          - Advanced integration: reference/cmp-advanced-integration.md
+      - Apple Pay: reference/apple-pay.md
+      - Apple Pay subscriptions: reference/apple-pay-subscriptions.md
+      - Authorization and capture: reference/authorization-and-capture.md
+      - Order signature: reference/order-signature.md
+      - Privacy and store declarations: reference/privacy.md
+      - Accessibility: reference/accessibility.md
+      - Testing on stage: reference/stage-testing.md
+  - Upgrading: upgrading.md
   - Changelog: changelog.md

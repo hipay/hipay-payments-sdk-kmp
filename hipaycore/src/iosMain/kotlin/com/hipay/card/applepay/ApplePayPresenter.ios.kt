@@ -3,13 +3,13 @@
 
 package com.hipay.card.applepay
 
+import com.hipay.card.recovery.openPendingPaymentStore
+import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.validation.CardNetwork
 import com.hipay.core.HiPayConfig
 import com.hipay.core.HiPayErrorCode
 import com.hipay.core.HiPayException
-import com.hipay.core.gateway.model.Transaction
-import com.hipay.core.gateway.model.TransactionState
-import com.hipay.core.threeds.ThreeDSResolver
+import com.hipay.core.monitoring.HiPayInternalApi
 import com.hipay.core.threeds.defaultThreeDSLauncher
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -17,11 +17,9 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
@@ -32,6 +30,7 @@ import platform.PassKit.PKPaymentAuthorizationResult
 import platform.PassKit.PKPaymentAuthorizationStatus
 import platform.PassKit.PKPaymentAuthorizationStatus.PKPaymentAuthorizationStatusFailure
 import platform.PassKit.PKPaymentAuthorizationStatus.PKPaymentAuthorizationStatusSuccess
+import platform.PassKit.PKPaymentRequest
 import platform.darwin.NSObject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
@@ -78,7 +77,165 @@ public suspend fun runApplePayPayment(
         countryCode = order.countryCode,
     )
     val request = buildPaymentRequest(sheet)
+    presentWalletSheet(config, request) { coordinator ->
+        NominalAuthorization(
+            coordinator = coordinator,
+            resolver = coordinator.threeDSResolver(applePayConfig, defaultThreeDSLauncher()),
+            applePayConfig = applePayConfig,
+            order = order,
+        )
+    }
+}
 
+/**
+ * [runApplePayPayment] placing an `Authorization` order your backend captures or cancels with its
+ * private credentials: same sheet, 20 s budget, step-up and single-flight guard. The order and the
+ * configuration are checked first, then the networks the account and the device can pay with are
+ * resolved ([customerCountry] narrows them), so a refused input calls nothing. The order is recorded in
+ * the pending-payment store of the account placing it ([hiPayApplePayAccountConfig]) before it is sent,
+ * and completed with its outcome, so the recovery API follows it. No token is returned: the wallet
+ * token is single-use and the order consumes it.
+ */
+@Throws(HiPayException::class, CancellationException::class)
+public suspend fun authorizeApplePayPayment(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    customerCountry: String? = null,
+): HiPayApplePayAuthorization = withContext(Dispatchers.Main) {
+    order.ensureValid()
+    applePayConfig.ensureValid()
+    val resolvedNetworks = availableNetworks(config, applePayConfig, order.currency, customerCountry)
+    val sheet = applePaySheetRequest(
+        config = applePayConfig,
+        resolvedNetworks = applePayConfig.selectableNetworks(resolvedNetworks),
+        amount = order.amount,
+        currencyCode = order.currency,
+        countryCode = order.countryCode,
+    )
+    val request = buildPaymentRequest(sheet)
+    val result = presentWalletSheet(config, request) { coordinator ->
+        DeferredCaptureAuthorization(
+            coordinator = coordinator,
+            resolver = coordinator.threeDSResolver(applePayConfig, defaultThreeDSLauncher()),
+            applePayConfig = applePayConfig,
+            order = order,
+            recovery = WalletRecovery({
+                @OptIn(HiPayInternalApi::class)
+                openPendingPaymentStore(applePayAccountConfig(config, applePayConfig))
+            }),
+        )
+    }
+    HiPayApplePayAuthorization(result)
+}
+
+/**
+ * Enrols the customer in an Apple Pay subscription and places its first payment, a Sale, from the SDK:
+ * presents the sheet with the subscription [terms], gets a reusable token, then places [order].
+ * Requires iOS 16; for `simple` plans and `bounded` plans starting now, whose total due today is the
+ * regular amount, which [order] must carry.
+ *
+ * Checks run before the sheet, in order, and a failing one shows and calls nothing: iOS 16, the
+ * configuration and the order, the terms, the plan and amount, then whether Apple Pay is available
+ * for the account and the device ([customerCountry] narrows that query). Each failure is a
+ * [HiPayException] with `VALIDATION`, naming the parameter.
+ *
+ * @param referenceDate today's date as your backend states it, `YYYY-MM-DD`: the trial end and the date
+ *   checks follow it, never the device clock.
+ */
+@Throws(HiPayException::class, CancellationException::class)
+public suspend fun runApplePaySubscription(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    terms: RecurringTerms,
+    referenceDate: String,
+    customerCountry: String? = null,
+): ApplePaySubscriptionResult = withContext(Dispatchers.Main) {
+    val prepared = prepareSubscriptionSheet(
+        applePayConfig = applePayConfig,
+        order = order,
+        terms = terms,
+        referenceDate = referenceDate,
+        recurringSupported = isRecurringSupported(),
+    ) { currency -> availableNetworks(config, applePayConfig, currency, customerCountry) }
+    val request = buildPaymentRequest(prepared.sheet, prepared.terms)
+    presentWalletSheet(config, request) { coordinator ->
+        SubscriptionAuthorization(
+            coordinator = coordinator,
+            resolver = coordinator.threeDSResolver(applePayConfig, defaultThreeDSLauncher()),
+            applePayConfig = applePayConfig,
+            order = order,
+            terms = prepared.terms,
+        )
+    }
+}
+
+/**
+ * Enrols the customer in an Apple Pay subscription without a payment: presents the sheet with the
+ * subscription [terms] and returns the reusable token's mandate. Your backend places the first payment
+ * with it, right after the enrolment, and every next instalment on the mandate's `paymentProduct`.
+ * Requires iOS 16; any plan. The sheet shows the total due today, in [currency].
+ *
+ * Checks run before the sheet, in order, and a failing one shows and calls nothing: iOS 16, the
+ * configuration, [currency] and [countryCode], the terms, then whether Apple Pay is available for the
+ * account and the device ([customerCountry] narrows that query). Each failure is a [HiPayException]
+ * with `VALIDATION`, naming the parameter.
+ *
+ * @param referenceDate today's date as your backend states it, `YYYY-MM-DD`: the trial end and the date
+ *   checks follow it, never the device clock.
+ */
+@Throws(HiPayException::class, CancellationException::class)
+public suspend fun runApplePaySubscriptionTokenOnly(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    terms: RecurringTerms,
+    referenceDate: String,
+    currency: String,
+    countryCode: String,
+    customerCountry: String? = null,
+): ApplePaySubscriptionTokenResult = withContext(Dispatchers.Main) {
+    val prepared = prepareTokenOnlySheet(
+        applePayConfig = applePayConfig,
+        terms = terms,
+        referenceDate = referenceDate,
+        currency = currency,
+        countryCode = countryCode,
+        recurringSupported = isRecurringSupported(),
+    ) { code -> availableNetworks(config, applePayConfig, code, customerCountry) }
+    val request = buildPaymentRequest(prepared.sheet, prepared.terms)
+    presentWalletSheet(config, request) { coordinator ->
+        TokenOnlyAuthorization(coordinator = coordinator, applePayConfig = applePayConfig, terms = prepared.terms)
+    }
+}
+
+// The networks the account and the device can pay with, as the CMP payment resolves them; none when
+// Apple Pay is unavailable, which the sheet's own check then reports.
+private suspend fun availableNetworks(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    currency: String,
+    customerCountry: String?,
+): List<CardNetwork> {
+    val eligibility = resolveApplePayEligibility(
+        config = config,
+        device = defaultApplePayDeviceCapability(),
+        currency = currency,
+        customerCountry = customerCountry,
+        allowedNetworks = applePayConfig.allowedNetworks,
+    )
+    return if (eligibility.state == ApplePayEligibilityState.AVAILABLE) eligibility.resolvedNetworks else emptyList()
+}
+
+/**
+ * Presents [request] and runs the [authorization] built for it, one wallet flow at a time: a call
+ * while another flow is in flight fails without presenting a second sheet.
+ */
+private suspend fun <R : Any> presentWalletSheet(
+    config: HiPayConfig,
+    request: PKPaymentRequest,
+    authorization: (WalletCoordinator) -> WalletAuthorization<R>,
+): R {
     if (!paymentInFlight.tryBegin()) {
         throw HiPayException(
             code = HiPayErrorCode.VALIDATION,
@@ -86,8 +243,7 @@ public suspend fun runApplePayPayment(
         )
     }
     try {
-        val coordinator = WalletCoordinator(config)
-        val resolver = coordinator.threeDSResolver(applePayConfig, defaultThreeDSLauncher())
+        val flow = authorization(WalletCoordinator(config))
         // The authorization job must survive a cancellation of THIS coroutine: PassKit owns the sheet
         // and must be answered exactly once, so the job gets its own scope instead of being a child
         // that cancellation would kill mid-order, leaving the sheet spinning forever.
@@ -96,11 +252,11 @@ public suspend fun runApplePayPayment(
         // prudent and is not: the payer may dwell on the sheet, and an authentication step-up has no
         // bound of its own, so a timeout truncates a payment the gateway may already have captured. The
         // authorization chain has its own budget ([WALLET_PAYMENT_DEADLINE_MS]) and answers with an
-        // indeterminate [ApplePayPaymentResult.Pending] precisely so a possible capture is never
-        // reported as a failure — a cancellation here could not do that, because the late outcome
-        // arrives on a continuation that is no longer active and would be dropped.
-        suspendCancellableCoroutine { continuation ->
-            val delegate = PaymentDelegate(coordinator, resolver, applePayConfig, order, scope, continuation)
+        // indeterminate outcome precisely so a possible capture is never reported as a failure — a
+        // cancellation here could not do that, because the late outcome arrives on a continuation
+        // that is no longer active and would be dropped.
+        return suspendCancellableCoroutine { continuation ->
+            val delegate = PaymentDelegate(flow, scope, continuation)
             val controller = PKPaymentAuthorizationController(paymentRequest = request)
             controller.delegate = delegate
             delegate.retain(controller)
@@ -117,7 +273,7 @@ public suspend fun runApplePayPayment(
     }
 }
 
-/** One payment at a time, per process — the sheet is a single system-modal surface anyway. */
+/** One wallet flow at a time, per process — the sheet is a single system-modal surface anyway. */
 private val paymentInFlight = PaymentInFlightGuard()
 
 /**
@@ -129,37 +285,25 @@ private val paymentInFlight = PaymentInFlightGuard()
  * authorization, no `didFinish`, no way for the payer to close the sheet. One reference is enough,
  * paired with [paymentInFlight]: engaged for the sheet's lifetime and released together.
  */
-private var activeDelegate: PaymentDelegate? = null
+private var activeDelegate: PaymentDelegate<*>? = null
 
 /**
- * How long the tokenize → order chain may take before the sheet is completed without a verdict.
- *
- * Squeezed from both sides: answer after PassKit's ~30s limit and it stops calling the delegate at all,
- * leaving the payer unable to close the sheet; cut too close to a real order (~12s measured) and a slow
- * network yields a spurious [ApplePayPaymentResult.Pending]. Exceeding it is never reported as a
- * failure — the order may exist, so the outcome is indeterminate and carries the order id.
+ * `PKPaymentAuthorizationControllerDelegate` bridged to the suspended [continuation], running the
+ * flow's [authorization] once the customer authorized. The controller holds its delegate WEAKLY, so
+ * the delegate keeps a strong self-reference (via [retain]) until the flow ends — released on EVERY
+ * exit path (finish, presentation failure, cancellation), never only on `didFinish`, or the delegate,
+ * the controller and the config (which holds the `.p12` password) would be retained for the life of
+ * the process.
  */
-private const val WALLET_PAYMENT_DEADLINE_MS = 20_000L
-
-/**
- * `PKPaymentAuthorizationControllerDelegate` bridged to the suspended [continuation]. The controller
- * holds its delegate WEAKLY, so the delegate keeps a strong self-reference (via [retain]) until the
- * flow ends — released on EVERY exit path (finish, presentation failure, cancellation), never only on
- * `didFinish`, or the delegate, the controller and the config (which holds the `.p12` password) would
- * be retained for the life of the process.
- */
-private class PaymentDelegate(
-    private val coordinator: WalletCoordinator,
-    private val resolver: ThreeDSResolver,
-    private val applePayConfig: HiPayApplePayConfig,
-    private val order: ApplePayOrder,
+private class PaymentDelegate<R : Any>(
+    private val authorization: WalletAuthorization<R>,
     private val scope: CoroutineScope,
-    private val continuation: CancellableContinuation<ApplePayPaymentResult>,
+    private val continuation: CancellableContinuation<R>,
 ) : NSObject(), PKPaymentAuthorizationControllerDelegateProtocol {
 
     private var controller: PKPaymentAuthorizationController? = null
-    private var outcome: ApplePayPaymentResult? = null
-    private var stepUp: Transaction? = null
+    private var outcome: R? = null
+    private var stepUp: WalletStepUp<R>? = null
     private var failure: Throwable? = null
     private var authorizing = false
 
@@ -205,41 +349,10 @@ private class PaymentDelegate(
         scope.launch {
             var status = PKPaymentAuthorizationStatusFailure
             try {
-                if (paymentData.isNullOrEmpty()) {
-                    // Sending an empty token would only earn an opaque backend error.
-                    throw HiPayException(
-                        code = HiPayErrorCode.CLIENT,
-                        message = "Apple Pay returned an unreadable payment token",
-                    )
-                }
-                val tx = withTimeout(WALLET_PAYMENT_DEADLINE_MS) {
-                    coordinator.pay(
-                        paymentData = paymentData,
-                        applePayConfig = applePayConfig,
-                        order = order,
-                    )
-                }
-                when {
-                    tx.state == TransactionState.COMPLETED -> {
-                        outcome = ApplePayPaymentResult.Completed(tx)
-                        status = PKPaymentAuthorizationStatusSuccess
-                    }
-                    // The gateway wants an authentication challenge. It cannot be presented over the
-                    // sheet, so complete the sheet now and resolve it once the sheet has dismissed.
-                    resolver.willPresentChallenge(tx) -> {
-                        stepUp = tx
-                        status = PKPaymentAuthorizationStatusSuccess
-                    }
-                    // Declined, errored, or gateway-reported pending: the sheet must show a failure,
-                    // not a checkmark — but this is a result, not an exception.
-                    else -> outcome = tx.toApplePayPaymentResult(order.orderId)
-                }
-            } catch (_: TimeoutCancellationException) {
-                // Past the deadline the order may well have been created: reporting a failure would be
-                // a lie, so the outcome is explicitly indeterminate. No reference is available (the
-                // order call never answered), so the outcome carries the order id the host supplied —
-                // its only handle on the payment.
-                outcome = indeterminate()
+                val verdict = authorization.authorize(paymentData)
+                outcome = verdict.outcome
+                stepUp = verdict.stepUp
+                if (verdict.succeeded) status = PKPaymentAuthorizationStatusSuccess
             } catch (e: CancellationException) {
                 failure = e
                 throw e
@@ -274,23 +387,11 @@ private class PaymentDelegate(
         controller.dismissWithCompletion {
             scope.launch {
                 try {
-                    val final = try {
-                        resolver.resolve(challenged, order.redirectScheme.trim(), order.signature)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        // The resolver already degrades an unreadable state to a pending snapshot;
-                        // anything else that fails here is equally indeterminate — never report a
-                        // possible capture as failed.
-                        Transaction.verificationPending(challenged.transactionReference)
-                    }
-                    outcome = final.toApplePayPaymentResult(order.orderId)
+                    outcome = challenged.resolve()
                 } finally {
                     // The awaiting caller must be answered on every path, cancellation included, or the
-                    // payment hangs for the life of the process and the component stays blocked. The
-                    // wallet already authorized and the order exists, so an unresolved challenge is
-                    // indeterminate — never a cancel.
-                    if (outcome == null) outcome = indeterminate(challenged.transactionReference)
+                    // payment hangs for the life of the process and the component stays blocked.
+                    if (outcome == null) outcome = challenged.unresolved()
                     resumeAndRelease(null)
                 }
             }
@@ -306,24 +407,18 @@ private class PaymentDelegate(
                 // that payment as failed would be worse than any follow-up error.
                 settled != null -> continuation.resume(settled)
                 error != null -> continuation.resumeWithException(error)
-                // The sheet went away while the order was still running — PassKit tears it down on its
-                // own past roughly half a minute, ahead of our own deadline. The payment may have been
-                // accepted, so this is indeterminate, not a cancel; the outcome the in-flight call is
-                // about to produce can no longer be reported.
-                authorizing -> continuation.resume(indeterminate())
+                // The sheet went away while the flow was still running: the flow decides what that means.
+                authorizing -> try {
+                    continuation.resume(authorization.interrupted())
+                } catch (e: HiPayException) {
+                    continuation.resumeWithException(e)
+                }
                 // Nothing was ever authorized → the customer dismissed the sheet. Not an error.
-                else -> continuation.resume(ApplePayPaymentResult.Cancelled)
+                else -> continuation.resume(authorization.cancelled())
             }
         }
         release()
     }
-
-    /** The indeterminate outcome, carrying whatever identifies the payment: a reference when the order
-     *  answered with one, and always the order id the host can reconcile on server-side. */
-    private fun indeterminate(reference: String? = null) = ApplePayPaymentResult.Pending(
-        transaction = Transaction.verificationPending(reference),
-        orderId = order.orderId,
-    )
 
     private fun release() {
         controller = null

@@ -3,12 +3,19 @@ package com.hipay.card.applepay.cmp
 import com.hipay.card.applepay.ApplePayEligibilityResult
 import com.hipay.card.applepay.ApplePayOrder
 import com.hipay.card.applepay.ApplePayPaymentResult
+import com.hipay.card.applepay.ApplePaySubscriptionResult
+import com.hipay.card.applepay.ApplePaySubscriptionTokenResult
 import com.hipay.card.applepay.ApplePayEligibilityState
+import com.hipay.card.applepay.HiPayApplePayAuthorization
 import com.hipay.card.applepay.HiPayApplePayConfig
+import com.hipay.card.applepay.authorizeApplePayPayment
+import com.hipay.card.recurring.RecurringTerms
 import com.hipay.card.validation.CardNetwork
 import com.hipay.card.applepay.defaultApplePayDeviceCapability
 import com.hipay.card.applepay.resolveApplePayEligibility
 import com.hipay.card.applepay.runApplePayPayment
+import com.hipay.card.applepay.runApplePaySubscription as runCoreApplePaySubscription
+import com.hipay.card.applepay.runApplePaySubscriptionTokenOnly as runCoreApplePaySubscriptionTokenOnly
 import com.hipay.core.HiPayConfig
 import com.hipay.core.monitoring.HiPayIntegrationSurface
 import com.hipay.core.monitoring.HiPayInternalApi
@@ -42,6 +49,49 @@ public actual suspend fun runHiPayApplePayPayment(
             emptyList()
         },
         order = order,
+    )
+}
+
+/** Delegates to the shared iOS implementation, which checks the inputs, then resolves the availability. */
+public actual suspend fun authorizeHiPayApplePayPayment(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    customerCountry: String?,
+): HiPayApplePayAuthorization {
+    @OptIn(HiPayInternalApi::class)
+    HiPayIntegrationSurface.declareComposeMultiplatform()
+    return authorizeApplePayPayment(config, applePayConfig, order, customerCountry)
+}
+
+/** Delegates to the shared iOS implementation, which resolves the availability itself. */
+public actual suspend fun runApplePaySubscription(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    order: ApplePayOrder,
+    terms: RecurringTerms,
+    referenceDate: String,
+    customerCountry: String?,
+): ApplePaySubscriptionResult {
+    @OptIn(HiPayInternalApi::class)
+    HiPayIntegrationSurface.declareComposeMultiplatform()
+    return runCoreApplePaySubscription(config, applePayConfig, order, terms, referenceDate, customerCountry)
+}
+
+/** Delegates to the shared iOS implementation, which resolves the availability itself. */
+public actual suspend fun runApplePaySubscriptionTokenOnly(
+    config: HiPayConfig,
+    applePayConfig: HiPayApplePayConfig,
+    terms: RecurringTerms,
+    referenceDate: String,
+    currency: String,
+    countryCode: String,
+    customerCountry: String?,
+): ApplePaySubscriptionTokenResult {
+    @OptIn(HiPayInternalApi::class)
+    HiPayIntegrationSurface.declareComposeMultiplatform()
+    return runCoreApplePaySubscriptionTokenOnly(
+        config, applePayConfig, terms, referenceDate, currency, countryCode, customerCountry,
     )
 }
 
